@@ -17,7 +17,7 @@ dependencies = [
 [project.scripts]
 livingproof-sim = "livingproof_sim.cli:sim"
 
-[project.entry-points."livingproof.capability.commands"]
+[project.entry-points."livingproof.commands"]
 sim = "livingproof_sim.cli:sim"
 
 [dependency-groups]
