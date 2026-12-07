@@ -41,9 +41,10 @@ def test_clean_wheel_install(tmp_path):
         "from importlib.metadata import entry_points; "
         "entries = entry_points(group='livingproof.commands', name='sim'); "
         "assert len(entries) == 1, entries; "
-        "entries[0].load().main(['probe-fake'], standalone_mode=False)"
+        "next(iter(entries)).load().main(['probe-fake'], standalone_mode=False)"
     )
     plugin = subprocess.run(
-        [str(python), "-I", "-c", probe], capture_output=True, text=True, check=True
+        [str(python), "-I", "-c", probe], capture_output=True, text=True, check=False
     )
+    assert plugin.returncode == 0, plugin.stderr
     assert plugin.stdout == res.stdout
