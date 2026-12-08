@@ -8,7 +8,7 @@ The package includes `Simulator`, an in-memory `FakeSimulator`, and a registry t
 
 ## Finding a simulator
 
-Simulator packages register a zero-argument callable that returns a `Simulator` under the `livingproof.sims` entry-point group. Names match `[a-z][a-z0-9-]*`. This package registers `FakeSimulator` as `mock`.
+Simulator packages register a zero-argument callable that returns a `Simulator` under the `livingproof.sims` entry-point group. Names match `[a-z][a-z0-9-]*`. An entry point whose name does not match is silently skipped: `available_sims()` and `livingproof sim list` do not show it, and `load_sim` and `describe_sim` cannot select it. If a simulator you installed is missing from the list, check its entry-point name. This package registers `FakeSimulator` as `mock`.
 
 ```toml
 [project.entry-points."livingproof.sims"]
@@ -23,6 +23,6 @@ sim = load_sim("mock")  # a new Simulator each call
 describe_sim("mock")  # SimInfo(name, distribution, version, entry_point), no provider import
 ```
 
-`load_sim` and `describe_sim` raise `SimResolutionError` (a `LookupError`) for an invalid or unknown name, for two distributions providing the same name, and, for `load_sim`, for a provider that fails to load, is not callable or does not return a `Simulator`. A runner records which simulator ran from `describe_sim`, so it never reads package metadata itself.
+`load_sim` and `describe_sim` raise `SimResolutionError` (a `LookupError`) for an invalid or unknown name, for two distributions providing the same name, and, for `load_sim`, for a provider that fails to load or when called, is not callable or does not return a `Simulator`. A provider that raises `SystemExit` or another `BaseException` while being imported, loaded or called is wrapped the same way; only `KeyboardInterrupt` propagates unchanged. A runner records which simulator ran from `describe_sim`, so it never reads package metadata itself.
 
 With its default observations, `FakeSimulator.run` reports the `world` value passed to `setup` (or `None`) in step 0, so a reader of a run can see which world the runner asked for.

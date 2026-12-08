@@ -5,6 +5,12 @@ Providers register a zero-argument callable under the ``livingproof.sims``
 entry-point group. Names follow the Living Proof plugin convention
 (``[a-z][a-z0-9-]*``). Discovery reads distribution metadata and does not
 import a provider until that name is loaded.
+
+An entry point whose name does not match the convention is silently skipped:
+``available_sims()`` does not list it and ``load_sim`` / ``describe_sim`` cannot
+select it. A provider failure while importing, loading or calling the factory,
+including a ``BaseException`` such as ``SystemExit``, is raised as
+``SimResolutionError``; only ``KeyboardInterrupt`` propagates unchanged.
 """
 
 import re
@@ -32,7 +38,11 @@ class SimInfo:
 
 
 def available_sims() -> list[str]:
-    """Return installed simulator names, sorted, without importing providers."""
+    """Return installed simulator names, sorted, without importing providers.
+
+    Entry points whose names do not match ``[a-z][a-z0-9-]*`` are silently
+    skipped, so a provider registered under an invalid name is not listed.
+    """
     return sorted(_providers())
 
 
@@ -41,18 +51,18 @@ def load_sim(name: str) -> Simulator:
     entry = _select(name)
     try:
         factory = entry.load()
-    except Exception as exc:
-        raise SimResolutionError(
-            f"Cannot load simulator {name!r}: {type(exc).__name__}: {exc}"
-        ) from exc
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:
+        raise _load_error(name, exc) from exc
     if not callable(factory):
         raise SimResolutionError(f"Simulator {name!r} provider {entry.value!r} is not callable.")
     try:
         sim = factory()
-    except Exception as exc:
-        raise SimResolutionError(
-            f"Cannot load simulator {name!r}: {type(exc).__name__}: {exc}"
-        ) from exc
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:
+        raise _load_error(name, exc) from exc
     if not isinstance(sim, Simulator):
         raise SimResolutionError(
             f"Simulator {name!r} provider {entry.value!r} did not return a Simulator."
@@ -91,6 +101,10 @@ def _select(name: str) -> EntryPoint:
         details = ", ".join(_provider_label(entry) for entry in _sorted_entries(entries))
         raise SimResolutionError(f"Multiple distributions provide simulator {name!r}: {details}.")
     return entries[0]
+
+
+def _load_error(name: str, exc: BaseException) -> SimResolutionError:
+    return SimResolutionError(f"Cannot load simulator {name!r}: {type(exc).__name__}: {exc}")
 
 
 def _providers() -> dict[str, list[EntryPoint]]:

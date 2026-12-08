@@ -284,3 +284,73 @@ def test_mock_lifecycle_through_the_registry():
     assert sim.stopped is True
     with pytest.raises(RuntimeError, match="setup\\(\\) must be called"):
         sim.run({"name": "t1"})
+
+
+def test_available_sims_silently_skips_invalid_names(monkeypatch, tmp_path):
+    write_dist(
+        tmp_path,
+        "badly-named",
+        "[livingproof.sims]\nBad = bad_provider:build\nbad_name = bad_provider:build\n"
+        "9sim = bad_provider:build\ngood = bad_provider:build\n",
+    )
+    monkeypatch.setattr(sys, "path", [str(tmp_path)])
+    assert available_sims() == ["good"]
+    with pytest.raises(SimResolutionError, match="Available simulators: good."):
+        load_sim("nope")
+
+
+def test_invalid_name_skipping_is_documented():
+    root = Path(__file__).resolve().parents[1]
+    sources = {
+        "registry docstring": livingproof_sim.registry.__doc__ or "",
+        "available_sims docstring": available_sims.__doc__ or "",
+        "README.md": (root / "README.md").read_text(encoding="utf-8"),
+        "docs/simulators.md": (root / "docs/simulators.md").read_text(encoding="utf-8"),
+    }
+    for where, text in sources.items():
+        flat = " ".join(text.split())
+        assert "silently skipped" in flat, f"{where} does not say invalid names are skipped"
+
+
+PROVIDERS = {
+    "import": "{exc}\n",
+    "attribute": "def __getattr__(name):\n    {exc}\n",
+    "call": "def build():\n    {exc}\n",
+}
+
+
+def install_raising_provider(monkeypatch, tmp_path, stage, exc_source):
+    module = f"raising_{stage}_provider"
+    body = PROVIDERS[stage].format(exc=f"raise {exc_source}")
+    (tmp_path / f"{module}.py").write_text(body, encoding="utf-8")
+    write_dist(tmp_path, f"raising-{stage}", f"[livingproof.sims]\nraiser = {module}:build\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, module, raising=False)
+
+
+@pytest.mark.parametrize("stage", ["import", "attribute", "call"])
+@pytest.mark.parametrize(
+    ("exc_source", "exc_type", "text"),
+    [
+        ("SystemExit(3)", SystemExit, "SystemExit: 3"),
+        ("GeneratorExit('closing')", GeneratorExit, "GeneratorExit: closing"),
+        ("ValueError('no engine')", ValueError, "ValueError: no engine"),
+    ],
+)
+def test_provider_base_exceptions_are_wrapped(
+    monkeypatch, tmp_path, stage, exc_source, exc_type, text
+):
+    install_raising_provider(monkeypatch, tmp_path, stage, exc_source)
+    with pytest.raises(SimResolutionError) as exc:
+        load_sim("raiser")
+    message = str(exc.value)
+    assert "raiser" in message
+    assert text in message
+    assert isinstance(exc.value.__cause__, exc_type)
+
+
+@pytest.mark.parametrize("stage", ["import", "attribute", "call"])
+def test_keyboard_interrupt_propagates(monkeypatch, tmp_path, stage):
+    install_raising_provider(monkeypatch, tmp_path, stage, "KeyboardInterrupt")
+    with pytest.raises(KeyboardInterrupt):
+        load_sim("raiser")
