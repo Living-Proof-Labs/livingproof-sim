@@ -8,7 +8,7 @@ Resolved adoption commit: `d8192d8af6d671de422b9ea2ae0105ab43bf877f`.
 Local additions:
 - This repository provides the `livingproof-sim` distribution, Python
   interfaces and deterministic test doubles for simulation backends, and its
-  `sim` entry point under `livingproof.capability.commands`.
+  `sim` entry point under `livingproof.commands`.
 - Do not depend on the `livingproof` umbrella CLI, physics engines, or vendor SDKs.
 - Original repository content is Apache-2.0.
 - Use `task setup` and `task verify`.
