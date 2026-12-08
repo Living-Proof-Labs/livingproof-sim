@@ -5,13 +5,20 @@ import json
 
 import click
 
-from livingproof_sim import FakeSimulator, __version__
+from livingproof_sim import FakeSimulator, __version__, available_sims
 
 
 @click.group(name="sim")
 @click.version_option(version=__version__, prog_name="livingproof-sim")
 def sim() -> None:
     """Simulation backend contract and deterministic test doubles."""
+
+
+@sim.command("list")
+def list_sims() -> None:
+    """Print installed simulator names, one per line."""
+    names = available_sims()
+    click.echo("\n".join(names) if names else "none installed")
 
 
 @sim.command("probe-fake")

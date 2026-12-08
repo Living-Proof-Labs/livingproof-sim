@@ -20,6 +20,9 @@ livingproof-sim = "livingproof_sim.cli:sim"
 [project.entry-points."livingproof.commands"]
 sim = "livingproof_sim.cli:sim"
 
+[project.entry-points."livingproof.sims"]
+mock = "livingproof_sim.contract:FakeSimulator"
+
 [dependency-groups]
 dev = [
     "pytest>=8.4.2",

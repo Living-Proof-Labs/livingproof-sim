@@ -7,4 +7,5 @@ This manual is a boilerplate scaffold; detailed guides and generated references
 will be added as the repository matures.
 
 - [Documentation home](https://docs.livingprooflabs.com/)
+- [Simulators](simulators.md)
 - [Contribute](contribute.md)

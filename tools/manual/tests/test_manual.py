@@ -16,6 +16,7 @@ def test_required_pages_and_metadata_exist() -> None:
         "overview.html",
         "tasks.html",
         "docs/contribute.html",
+        "docs/simulators.html",
         "version.html",
         "build.json",
         "assets/brand.css",
