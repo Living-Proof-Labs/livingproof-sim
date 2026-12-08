@@ -30,6 +30,7 @@ nav:
   - Start here: index.md
   - Guides:
       - Repository overview: overview.md
+      - Simulators: docs/simulators.md
   - Reference:
       - Tasks: tasks.md
   - Contribute: docs/contribute.md

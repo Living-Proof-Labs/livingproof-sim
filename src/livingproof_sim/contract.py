@@ -29,17 +29,16 @@ class Simulator(Protocol):
 
 
 class FakeSimulator:
-    """Deterministic in-memory test double implementing :class:`Simulator`."""
+    """Deterministic in-memory test double implementing :class:`Simulator`.
+
+    Registered as the ``mock`` simulator under ``livingproof.sims``. With the default
+    observations, step 0 reports the ``world`` value passed to :meth:`setup` (or ``None``),
+    so a reader of a run can see which world the runner asked the simulator to set up.
+    """
 
     def __init__(self, observations: list[SimulationObservation] | None = None) -> None:
-        self._observations = (
-            list(observations)
-            if observations is not None
-            else [
-                SimulationObservation(step=0, time_s=0.0, values={"status": "ready"}),
-                SimulationObservation(step=1, time_s=0.02, values={"status": "done"}),
-            ]
-        )
+        self._custom = list(observations) if observations is not None else None
+        self._world: Any = None
         self.setup_configs: list[dict[str, Any]] = []
         self.run_trials: list[dict[str, Any]] = []
         self.stopped: bool = False
@@ -47,6 +46,7 @@ class FakeSimulator:
 
     def setup(self, config: dict[str, Any]) -> None:
         self.setup_configs.append(dict(config))
+        self._world = config.get("world")
         self._is_setup = True
         self.stopped = False
 
@@ -54,7 +54,16 @@ class FakeSimulator:
         if not self._is_setup:
             raise RuntimeError("Simulator.setup() must be called before run().")
         self.run_trials.append(dict(trial))
-        return list(self._observations)
+        if self._custom is not None:
+            return list(self._custom)
+        return [
+            SimulationObservation(
+                step=0,
+                time_s=0.0,
+                values={"status": "ready", "simulator": "mock", "world": self._world},
+            ),
+            SimulationObservation(step=1, time_s=0.02, values={"status": "done"}),
+        ]
 
     def stop(self) -> None:
         self.stopped = True
