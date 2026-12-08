@@ -1,0 +1,26 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/roots#v10.0.2"
+  ],
+  "enabledManagers": [
+    "renovate-config",
+    "github-actions",
+    "dockerfile",
+    "docker-compose",
+    "npm",
+    "pip-compile",
+    "custom.regex",
+    "pep621"
+  ],
+  "packageRules": [
+    {
+      "description": "Preserve manual review from Renovate onboarding.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": false,
+      "platformAutomerge": false
+    }
+  ]
+}
