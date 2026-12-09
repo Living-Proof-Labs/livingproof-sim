@@ -4,10 +4,11 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from livingproof_sim.contract import (
+    ControlledSimulator,
     FakeSimulator,
+    RobotController,
     SimulationObservation,
     Simulator,
-    SteppableSimulator,
 )
 from livingproof_sim.registry import (
     SimInfo,
@@ -23,12 +24,13 @@ except PackageNotFoundError:
     __version__ = "0.1.dev0"
 
 __all__ = [
+    "ControlledSimulator",
     "FakeSimulator",
+    "RobotController",
     "SimInfo",
     "SimResolutionError",
     "SimulationObservation",
     "Simulator",
-    "SteppableSimulator",
     "__version__",
     "available_sims",
     "describe_sim",

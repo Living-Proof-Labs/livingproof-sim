@@ -16,7 +16,7 @@ If a simulator you installed is missing from the list, check its entry-point nam
 my-sim = "my_package.sim:MySimulator"
 ```
 
-A simulator never imports `livingproof-robot`. This package registers `FakeSimulator` as `mock`.
+A simulator does not need `livingproof-robot` to be installed; see "Driving a simulator with a robot". This package registers `FakeSimulator` as `mock`.
 
 ## Find and describe a simulator
 
@@ -36,23 +36,29 @@ propagates unchanged.
 
 `livingproof sim list` prints the installed simulator names, one per line.
 
-## Stepping a simulator
+## Driving a simulator with a robot
 
-`SteppableSimulator` is a `Simulator` that also has `step(command) -> SimulationObservation`.
-It is optional: a simulator with only `setup`, `run` and `stop` is still a `Simulator`, loads
-through `load_sim`, and `run(trial)` keeps its open-loop meaning. Check for stepping with
-`isinstance(sim, SteppableSimulator)`.
+The simulator closes the control loop, not the runner. `ControlledSimulator` is a `Simulator`
+that also has `run_with_robot(trial, robot) -> list[SimulationObservation]`. It is optional: a
+simulator with only `setup`, `run` and `stop` is still a `Simulator`, loads through `load_sim`,
+and `run(trial)` keeps its open-loop meaning and needs no robot. Check for the loop with
+`isinstance(sim, ControlledSimulator)`.
 
-The runner drives the loop. Each control tick it calls `sim.step(command)`, gives the
-observation's `values` to the robot's controller, and sends the controller's actuator targets
-with the next `step`. The simulator never sees the robot's code and the robot never sees the
-simulator.
+The runner loads the robot, hands it to the simulator and reads the observations back. During
+`run_with_robot` the simulator calls `robot.control(sensors, command)` once per control period
+(`control_dt_s`), in order, and applies the returned actuator targets to the next period.
 
-- One `step` call advances exactly one control period, `control_dt_s` from the setup config's
-  `robot_model`.
-- `command["actuator_targets"]` maps actuator name to a number. An empty or missing
-  `actuator_targets` keeps the previous targets (initially the model's own nominal pose).
-- `step` before `setup` or after `stop` raises `RuntimeError`.
+- `robot` is any object with `model()` and `control(sensors, command)`. This is the
+  `ControllableRobot` contract of `livingproof-robot`. This package describes it with the local
+  structural protocol `RobotController` rather than importing `livingproof-robot`, so the
+  dependency runs one way: a simulator knows the robot contract, and a robot never knows about a
+  simulator.
+- `sensors` is the latest observation's `values` (see below). `command` is the trial's
+  `command` mapping, empty if absent.
+- `control` returns a mapping from actuator name to a number. An empty mapping keeps the
+  previous targets (initially none, which the model reads as its own nominal pose).
+- The trial may set `steps`, the number of control periods to run.
+- `run_with_robot` before `setup` or after `stop` raises `RuntimeError`.
 
 ### Setup config
 
@@ -67,7 +73,7 @@ no file.
 | `robot_model` | Optional. The model the simulator should spawn, a mapping with the keys below. |
 
 `robot_model` has the same keys as `RobotModel.to_config()` in the robot contract
-(`livingproof-robot`); a simulator reads it as plain data and never imports the robot package.
+(`livingproof-robot`); a simulator reads it as plain data. When the setup config has no `robot_model`, `run_with_robot` uses the robot's own `model().to_config()`.
 
 | `robot_model` key | Meaning |
 | --- | --- |
@@ -77,19 +83,19 @@ no file.
 | `base_body` | Name of the robot's base body in the model. |
 | `keyframe` | Optional name of a keyframe in the model. The simulator starts the robot from that keyframe's joint pose with the base at the world's start place. |
 | `actuators` | Actuator names, in the order the controller writes them. |
-| `sensors` | Names of model sensors to return each step. |
-| `control_dt_s` | Control period in seconds; one `step` advances this much simulation time. |
+| `sensors` | Names of model sensors to return each control period. |
+| `control_dt_s` | Control period in seconds; the run loop calls `control` once per period. |
 
-### Step observation values
+### Observation values in a robot loop
 
 | `values` key | Returned by | Meaning |
 | --- | --- | --- |
-| `sensors` | every steppable simulator | Sensor name to a list of floats. |
-| `joints` | every steppable simulator | Joint name to `{"position", "velocity"}`. |
-| `base_pose` | every steppable simulator | `{"position": [x, y, z], "quaternion": [w, x, y, z]}` in the world's frame. |
-| `contacts` | every steppable simulator | List of `{"geom_a", "geom_b", "depth"}`. |
+| `sensors` | every controlled simulator | Sensor name to a list of floats. |
+| `joints` | every controlled simulator | Joint name to `{"position", "velocity"}`. |
+| `base_pose` | every controlled simulator | `{"position": [x, y, z], "quaternion": [w, x, y, z]}` in the world's frame. |
+| `contacts` | every controlled simulator | List of `{"geom_a", "geom_b", "depth"}`. |
 | `actuator_targets` | the mock only | The last non-empty `actuator_targets` it received. |
-| `robot_model` | the mock only | The `robot_model` mapping it was set up with, or `None`. |
+| `robot_model` | the mock only | The `robot_model` in use: the setup config's, else the robot's own. |
 
 The keys carry no scenario, route or grading terms.
 
@@ -100,11 +106,15 @@ The keys carry no scenario, route or grading terms.
 and step 1 has `{"status": "done"}`. Observations passed to the constructor are returned
 untouched.
 
-`FakeSimulator` is a `SteppableSimulator`. Each `step` advances simulation time by
-`robot_model.control_dt_s` (default `0.02`) and increments the step number from 1. Its
-`values` have `sensors` (`[0.0]` for each sensor named in `robot_model`), `joints` (each
-actuator named in `robot_model` at its last target, velocity `0.0`), a base pose at the origin,
-no contacts, the last `actuator_targets` and the `robot_model` it was set up with, so a reader of
-a run can see the model arrived. A non-empty `actuator_targets` replaces the previous targets.
-It records every command in `step_commands`. `setup` resets the step number and targets, and
-raises `ValueError` if `control_dt_s` is not a positive number.
+`FakeSimulator` is a `ControlledSimulator`. `run_with_robot` returns the initial observation
+(step 0, time 0) followed by one observation per control period (step `n`, time `n *
+control_dt_s`), `steps` periods in all (default 3). Before each period it calls
+`robot.control(sensors, command)` once, passing the previous observation's `values`, and records
+the call in `control_calls` as `{"tick", "time_s", "sensors", "command"}`, so a reader can check
+the order and timing. Its `values` have `sensors` (`[0.0]` for each sensor in the model), `joints`
+(each actuator at its last target, velocity `0.0`), a base pose at the origin, no contacts, the
+last `actuator_targets` and the `robot_model` in use, so a reader of a run can see the model
+arrived. `control_dt_s` comes from the setup config's `robot_model`, else the robot's own model,
+else `0.02`. `setup` raises `ValueError` if `control_dt_s` is not a positive number and
+`TypeError` if `robot_model` is not a mapping; `run_with_robot` raises `TypeError` for a robot
+without `model` and `control` or for non-numeric targets.
