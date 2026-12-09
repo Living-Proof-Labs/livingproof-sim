@@ -26,3 +26,17 @@ describe_sim("mock")  # SimInfo(name, distribution, version, entry_point), no pr
 `load_sim` and `describe_sim` raise `SimResolutionError` (a `LookupError`) for an invalid or unknown name, for two distributions providing the same name, and, for `load_sim`, for a provider that fails to load or when called, is not callable or does not return a `Simulator`. A provider that raises `SystemExit` or another `BaseException` while being imported, loaded or called is wrapped the same way; only `KeyboardInterrupt` propagates unchanged. A runner records which simulator ran from `describe_sim`, so it never reads package metadata itself.
 
 With its default observations, `FakeSimulator.run` reports the `world` value passed to `setup` (or `None`) in step 0, so a reader of a run can see which world the runner asked for.
+
+## Driving a simulator with a robot
+
+The simulator closes the control loop. `ControlledSimulator` is an optional extension: a `Simulator` that also has `run_with_robot(trial, robot)`, which calls `robot.control(sensors, command)` once every control period (`control_dt_s`) and applies the returned actuator targets to the next period. A simulator with only `setup`, `run` and `stop` is still a valid `Simulator`, and `run(trial)` needs no robot. The `robot` is any object with `model()` and `control(sensors, command)`, the `ControllableRobot` contract of [livingproof-robot](https://github.com/Living-Proof-Labs/livingproof-robot); this package describes it with the local structural protocol `RobotController`, so the dependency runs one way and the robot never knows about a simulator. The setup config may carry an optional `robot_model` mapping (`format`, `path`, `sha256`, `base_body`, `keyframe`, `actuators`, `sensors`, `control_dt_s`) that tells the simulator which model to spawn. `FakeSimulator` implements `run_with_robot` and records each `control` call. See [docs/simulators.md](docs/simulators.md) for the setup keys and the observation's `values` keys.
+
+```python
+from livingproof_sim import ControlledSimulator, load_sim
+
+sim = load_sim("mock")
+sim.setup({"robot_model": {"path": "robot.xml", "actuators": ["hip"], "control_dt_s": 0.05}})
+if isinstance(sim, ControlledSimulator):
+    observations = sim.run_with_robot({"steps": 3}, robot)  # control() called at 0.0, 0.05, 0.10 s
+sim.stop()
+```

@@ -1,8 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """Simulation backend contract and deterministic test double."""
 
+import copy
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from numbers import Real
 from typing import Any, Protocol, runtime_checkable
+
+DEFAULT_CONTROL_DT_S = 0.02
+"""Control period the mock uses when no ``robot_model.control_dt_s`` is given."""
+
+DEFAULT_LOOP_STEPS = 3
+"""Control periods the mock runs in ``run_with_robot`` when the trial has no ``steps``."""
 
 
 @dataclass(frozen=True)
@@ -28,12 +37,53 @@ class Simulator(Protocol):
         """Stop the simulation backend and release resources."""
 
 
+@runtime_checkable
+class RobotController(Protocol):
+    """The part of a robot that a simulator's run loop calls.
+
+    This is a local structural protocol with the same two methods as
+    ``livingproof_robot.ControllableRobot``, so any controllable robot satisfies it without
+    this package importing ``livingproof-robot``. The dependency runs one way: the simulator
+    knows the robot contract, the robot never knows about a simulator.
+    """
+
+    def model(self) -> Any:
+        """Return the robot's model description; ``model().to_config()`` is a ``robot_model``."""
+
+    def control(self, sensors: dict[str, Any], command: dict[str, Any]) -> dict[str, float]:
+        """Return actuator targets (actuator name to number) for one control period."""
+
+
+@runtime_checkable
+class ControlledSimulator(Simulator, Protocol):
+    """A :class:`Simulator` whose run loop can be driven by a robot's controller.
+
+    ``run_with_robot`` is optional. A simulator with only ``setup``, ``run`` and ``stop`` is
+    still a :class:`Simulator`, and ``run(trial)`` keeps its open-loop meaning.
+    """
+
+    def run_with_robot(
+        self, trial: dict[str, Any], robot: RobotController
+    ) -> list[SimulationObservation]:
+        """Run the trial, calling ``robot.control(sensors, command)`` every control period.
+
+        ``sensors`` is the latest observation's ``values`` and ``command`` is the trial's
+        ``command`` (empty if absent). The returned actuator targets apply to the next
+        period; an empty mapping keeps the previous targets. Raises ``RuntimeError`` before
+        ``setup`` or after ``stop``.
+        """
+
+
 class FakeSimulator:
-    """Deterministic in-memory test double implementing :class:`Simulator`.
+    """Deterministic in-memory test double implementing :class:`ControlledSimulator`.
 
     Registered as the ``mock`` simulator under ``livingproof.sims``. With the default
     observations, step 0 reports the ``world`` value passed to :meth:`setup` (or ``None``),
     so a reader of a run can see which world the runner asked the simulator to set up.
+
+    :meth:`run_with_robot` closes the loop: it calls the robot's ``control`` once per control
+    period (``robot_model.control_dt_s`` from the setup config, else the robot's own model,
+    else ``0.02``) and records each call in ``control_calls``.
     """
 
     def __init__(self, observations: list[SimulationObservation] | None = None) -> None:
@@ -41,12 +91,18 @@ class FakeSimulator:
         self._world: Any = None
         self.setup_configs: list[dict[str, Any]] = []
         self.run_trials: list[dict[str, Any]] = []
+        self.control_calls: list[dict[str, Any]] = []
         self.stopped: bool = False
         self._is_setup: bool = False
+        self._robot_model: dict[str, Any] | None = None
 
     def setup(self, config: dict[str, Any]) -> None:
+        robot_model = config.get("robot_model")
+        if robot_model is not None:
+            _control_dt(robot_model)
         self.setup_configs.append(dict(config))
         self._world = config.get("world")
+        self._robot_model = dict(robot_model) if robot_model is not None else None
         self._is_setup = True
         self.stopped = False
 
@@ -65,6 +121,82 @@ class FakeSimulator:
             SimulationObservation(step=1, time_s=0.02, values={"status": "done"}),
         ]
 
+    def run_with_robot(
+        self, trial: dict[str, Any], robot: RobotController
+    ) -> list[SimulationObservation]:
+        if not self._is_setup:
+            raise RuntimeError("Simulator.setup() must be called before run_with_robot().")
+        if not isinstance(robot, RobotController):
+            raise TypeError("robot must have model() and control(sensors, command).")
+        steps = trial.get("steps", DEFAULT_LOOP_STEPS)
+        if not isinstance(steps, int) or isinstance(steps, bool) or steps < 0:
+            raise ValueError("trial 'steps' must be a non-negative integer.")
+        command = trial.get("command") or {}
+        if not isinstance(command, Mapping):
+            raise TypeError("trial 'command' must be a mapping.")
+        model = self._robot_model
+        if model is None:
+            model = dict(robot.model().to_config())
+        control_dt_s = _control_dt(model)
+        self.run_trials.append(dict(trial))
+        targets: dict[str, float] = {}
+        observations = [_observe(0, 0.0, model, targets)]
+        for tick in range(1, steps + 1):
+            sensors = copy.deepcopy(observations[-1].values)
+            self.control_calls.append(
+                {
+                    "tick": tick,
+                    "time_s": observations[-1].time_s,
+                    "sensors": sensors,
+                    "command": dict(command),
+                }
+            )
+            returned = robot.control(copy.deepcopy(sensors), dict(command)) or {}
+            if not isinstance(returned, Mapping):
+                raise TypeError("robot.control() must return a mapping of actuator targets.")
+            for name, value in returned.items():
+                if not _is_number(value):
+                    raise TypeError(f"actuator target {name!r} must be a number, got {value!r}.")
+            if returned:
+                targets = dict(returned)
+            observations.append(_observe(tick, round(tick * control_dt_s, 9), model, targets))
+        return observations
+
     def stop(self) -> None:
         self.stopped = True
         self._is_setup = False
+
+
+def _observe(
+    step: int, time_s: float, model: Mapping[str, Any], targets: dict[str, float]
+) -> SimulationObservation:
+    return SimulationObservation(
+        step=step,
+        time_s=time_s,
+        values={
+            "sensors": {name: [0.0] for name in model.get("sensors") or ()},
+            "joints": {
+                name: {"position": float(targets.get(name, 0.0)), "velocity": 0.0}
+                for name in model.get("actuators") or ()
+            },
+            "base_pose": {"position": [0.0, 0.0, 0.0], "quaternion": [1.0, 0.0, 0.0, 0.0]},
+            "contacts": [],
+            "actuator_targets": dict(targets),
+            "robot_model": dict(model),
+        },
+    )
+
+
+def _control_dt(robot_model: Any) -> float:
+    if not isinstance(robot_model, Mapping):
+        raise TypeError("setup config 'robot_model' must be a mapping.")
+    control_dt_s = robot_model.get("control_dt_s")
+    if control_dt_s is None:
+        return DEFAULT_CONTROL_DT_S
+    if not _is_number(control_dt_s) or control_dt_s <= 0:
+        raise ValueError("robot_model 'control_dt_s' must be a positive number.")
+    return float(control_dt_s)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, Real) and not isinstance(value, bool)
