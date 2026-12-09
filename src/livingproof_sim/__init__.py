@@ -3,7 +3,12 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from livingproof_sim.contract import FakeSimulator, SimulationObservation, Simulator
+from livingproof_sim.contract import (
+    FakeSimulator,
+    SimulationObservation,
+    Simulator,
+    SteppableSimulator,
+)
 from livingproof_sim.registry import (
     SimInfo,
     SimResolutionError,
@@ -23,6 +28,7 @@ __all__ = [
     "SimResolutionError",
     "SimulationObservation",
     "Simulator",
+    "SteppableSimulator",
     "__version__",
     "available_sims",
     "describe_sim",
