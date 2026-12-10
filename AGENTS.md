@@ -1,9 +1,9 @@
 # Agent instructions
 
 <!-- renovate: guidelines -->
-[collaboration-guidelines v9.21.3](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v9.21.3/AGENTS.md)
+[collaboration-guidelines v10.0.7](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.7/AGENTS.md)
 applies, with its procedures, to every change in this repository.
-Resolved adoption commit: `d8192d8af6d671de422b9ea2ae0105ab43bf877f`.
+Resolved adoption commit: `6bd455d9cebef4d2b680e861d342f9e16fecb1c1`.
 
 Local additions:
 - This repository provides the `livingproof-sim` distribution, Python
