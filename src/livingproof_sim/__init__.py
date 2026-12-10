@@ -17,6 +17,14 @@ from livingproof_sim.registry import (
     describe_sim,
     load_sim,
 )
+from livingproof_sim.stop import (
+    STOP_REASON_PATTERN,
+    RunOutcome,
+    RunResult,
+    StopRequest,
+    StopRequested,
+    classify_run,
+)
 
 try:
     __version__ = version("livingproof-sim")
@@ -24,15 +32,21 @@ except PackageNotFoundError:
     __version__ = "0.1.dev0"
 
 __all__ = [
+    "STOP_REASON_PATTERN",
     "ControlledSimulator",
     "FakeSimulator",
     "RobotController",
+    "RunOutcome",
+    "RunResult",
     "SimInfo",
     "SimResolutionError",
     "SimulationObservation",
     "Simulator",
+    "StopRequest",
+    "StopRequested",
     "__version__",
     "available_sims",
+    "classify_run",
     "describe_sim",
     "load_sim",
 ]

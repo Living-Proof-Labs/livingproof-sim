@@ -99,6 +99,51 @@ no file.
 
 The keys carry no scenario, route or grading terms.
 
+## Stopping a trial early
+
+Decision ([livingproof-sim#25](https://github.com/Living-Proof-Labs/livingproof-sim/issues/25)):
+stopping a trial early is the evaluator's job, not the simulator's. The evaluator detects a
+robot mission failure, for example a fall, against the scenario spec and requests a stop; the
+runner (the verifier) honours it, and the run stops fully without going on to other checks. The
+simulator never decides to end the trial on its own. A loop that ends early or runs long without
+an evaluator stop says nothing about the robot, so it stays an execution error.
+
+### Contract shape
+
+| Name | Meaning |
+| --- | --- |
+| `StopRequest(reason, tick, detail="")` | The evaluator's stop. `reason` is a code or slug that references the violated scenario spec, matching `STOP_REASON_PATTERN` (`[a-z][a-z0-9-]*` slugs joined by `.`), for example `hallway.stays-upright`. `tick` is the 1-based control period during which the stop was requested; that `control` call counts and none follows it. |
+| `StopRequested(request)` | The exception the runner raises from `robot.control()` to carry a `StopRequest` into the simulator's loop. |
+| `RunOutcome` | `completed`, `mission-failure` or `execution-error`. |
+| `RunResult` | `outcome`, `planned_steps`, `control_calls`, `stop` and `error`. `stops_run` is true for every outcome but `completed`. `to_record()` returns plain data to record with the run. |
+| `classify_run(planned_steps=, control_calls=, requested=None, raised=None)` | Classifies the end of a trial from the planned steps, the `control` calls the runner saw (a call that raised counts), the stop the evaluator requested and what `run_with_robot` raised. |
+
+How a runner uses it:
+
+1. It wraps the robot it hands to `run_with_robot`. Before each `control` call it lets the
+   evaluator check the sensors; when the evaluator requests a stop, the wrapper raises
+   `StopRequested(request)` instead of calling the robot.
+2. A `ControlledSimulator` lets `StopRequested` propagate out of `run_with_robot` unchanged and
+   makes no further `control` calls. It never raises `StopRequested` itself.
+3. The runner calls `stop()` on the simulator, then `classify_run`, and records
+   `RunResult.to_record()` with the run.
+
+### Outcomes
+
+| Evaluator stop | What happened | Outcome |
+| --- | --- | --- |
+| none | `run_with_robot` returned after exactly `planned_steps` calls | `completed` |
+| none | fewer or more calls than `planned_steps` | `execution-error` |
+| none | `run_with_robot` raised anything, including a `StopRequested` the evaluator did not request | `execution-error` |
+| requested on tick `n`, `n <= planned_steps` | `run_with_robot` raised that same `StopRequested` after exactly `n` calls | `mission-failure`, with the stop recorded |
+| requested on tick `n` | more or fewer than `n` calls (the run did not stop fully there) | `execution-error` |
+| requested on tick `n` | `run_with_robot` returned (the simulator swallowed the stop) or raised something other than that stop | `execution-error` |
+| requested on tick `n`, `n > planned_steps` | any | `execution-error` |
+
+An infrastructure failure is always an execution error, and an execution error carries an
+`error` message rather than a stop. The matching verifier change is a separate issue in
+livingproof-verifier.
+
 ## The mock simulator
 
 `FakeSimulator` returns two observations by default. Step 0 has the values
@@ -117,4 +162,6 @@ last `actuator_targets` and the `robot_model` in use, so a reader of a run can s
 arrived. `control_dt_s` comes from the setup config's `robot_model`, else the robot's own model,
 else `0.02`. `setup` raises `ValueError` if `control_dt_s` is not a positive number and
 `TypeError` if `robot_model` is not a mapping; `run_with_robot` raises `TypeError` for a robot
-without `model` and `control` or for non-numeric targets.
+without `model` and `control` or for non-numeric targets. It always runs every planned period
+unless `control` raises; a `StopRequested` from `control` propagates unchanged, the stopped call
+is the last entry in `control_calls`, and no observation is returned.

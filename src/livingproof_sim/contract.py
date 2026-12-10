@@ -71,6 +71,11 @@ class ControlledSimulator(Simulator, Protocol):
         ``command`` (empty if absent). The returned actuator targets apply to the next
         period; an empty mapping keeps the previous targets. Raises ``RuntimeError`` before
         ``setup`` or after ``stop``.
+
+        Only the evaluator may end the trial early. When ``robot.control`` raises
+        ``StopRequested`` (the runner carrying the evaluator's stop), the simulator lets it
+        propagate unchanged and makes no further ``control`` calls. The simulator never
+        raises ``StopRequested`` and never ends the loop early on its own.
         """
 
 
