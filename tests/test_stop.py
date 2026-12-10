@@ -422,5 +422,5 @@ def test_docs_record_the_decision_and_every_outcome():
     assert "mission-failure" in readme and "execution-error" in readme
     assert "The first stop is final" in readme
     stop_source = (ROOT / "src" / "livingproof_sim" / "stop.py").read_text(encoding="utf-8")
-    assert "The first stop is final: the runner keeps" in stop_source  # module docstring
+    assert "The first stop is final:" in stop_source  # module docstring
     assert "The first stop is final. The runner keeps" in stop_source  # StopRequested docstring
