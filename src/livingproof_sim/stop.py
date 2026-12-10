@@ -4,7 +4,10 @@
 Stopping a trial early is the evaluator's decision, never the simulator's. The runner (the
 verifier) checks the evaluator during the loop; when the evaluator finds that the robot violated
 the scenario spec, the runner raises :class:`StopRequested` out of ``robot.control()``. The
-simulator lets it propagate and makes no further ``control`` calls. :func:`classify_run` then
+simulator lets it propagate and makes no further ``control`` calls. The first stop is final:
+the runner keeps that first :class:`StopRequest`, never asks the evaluator or calls the robot
+again, and answers any later ``control`` call by counting it and raising
+``StopRequested(first request)`` again. :func:`classify_run` then
 tells a robot **mission failure** (the evaluator stopped the run) apart from a run
 **execution error** (the simulator or the robot could not run the trial as planned).
 """
@@ -24,7 +27,7 @@ class StopRequest:
 
     ``reason`` is a code or slug that references the violated scenario spec, for example
     ``"hallway.stays-upright"``. ``tick`` is the 1-based control period during which the
-    evaluator requested the stop: that ``control`` call counts, and no call follows it.
+    evaluator first requested the stop: that ``control`` call counts, and no call follows it.
     ``detail`` is optional human-readable text.
     """
 
@@ -53,6 +56,11 @@ class StopRequested(Exception):
 
     A simulator must let it propagate out of ``run_with_robot`` unchanged and must not call
     ``control`` again. A simulator never raises it itself.
+
+    The first stop is final. The runner keeps the first :class:`StopRequest` it carries and does
+    not ask the evaluator or call the robot again. If the simulator calls ``control`` anyway, the
+    runner counts the call and raises ``StopRequested`` with that same first request, so a
+    simulator that catches the stop and carries on cannot change the recorded stop.
     """
 
     def __init__(self, request: StopRequest) -> None:
@@ -110,8 +118,8 @@ def classify_run(
 
     ``planned_steps`` is the number of control periods the trial planned, ``control_calls``
     the number of ``control`` calls the runner saw (a call that raised counts), ``requested``
-    the stop the evaluator asked for through the runner (``None`` if it asked for none) and
-    ``raised`` what ``run_with_robot`` raised (``None`` if it returned).
+    the **first** stop the evaluator asked for through the runner (``None`` if it asked for
+    none; a later stop never replaces it) and ``raised`` what ``run_with_robot`` raised (``None`` if it returned).
 
     - No stop requested: exactly ``planned_steps`` calls and a normal return is
       ``completed``; a short or long call count, any exception, or a :class:`StopRequested`

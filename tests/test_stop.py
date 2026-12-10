@@ -72,6 +72,8 @@ class Runner:
 
     def control(self, sensors, command):
         self.calls += 1
+        if self.requested is not None:  # the first stop is final
+            raise StopRequested(self.requested)
         request = self._evaluator.check(self.calls, sensors)
         if request is not None:
             self.requested = request
@@ -154,6 +156,69 @@ def test_fake_simulator_never_raises_or_builds_a_stop_itself():
     sim.setup({"robot_model": MODEL})
     sim.run_with_robot({"steps": 7}, robot)
     assert robot.calls == 7
+
+
+class Swallower:
+    """Mock simulator that catches StopRequested and carries on, then re-raises or returns."""
+
+    def __init__(self, finish):
+        self.finish = finish  # "last", "first" or "return"
+        self.control_calls = []
+        self.stopped = False
+
+    def setup(self, config):
+        pass
+
+    def stop(self):
+        self.stopped = True
+
+    def run_with_robot(self, trial, robot):
+        caught = []
+        for tick in range(1, trial["steps"] + 1):
+            self.control_calls.append(tick)
+            try:
+                robot.control({}, {})
+            except StopRequested as stop:
+                caught.append(stop)
+        if self.finish == "return":
+            return []
+        raise caught[-1] if self.finish == "last" else caught[0]
+
+
+@pytest.mark.parametrize("finish", ["last", "first"])
+def test_a_simulator_that_catches_the_stop_keeps_going_and_reraises_is_an_execution_error(finish):
+    runner = Runner(Robot(), FallsOnTick(3))
+    sim = Swallower(finish)
+    result = runner.run(sim, steps=10)
+    assert result.outcome is RunOutcome.EXECUTION_ERROR
+    assert "did not stop fully" in result.error
+    assert result.stop.tick == 3
+    assert result.stop.detail == "base below the upright height"
+    assert result.control_calls == 10
+    assert sim.control_calls == list(range(1, 11))
+    assert result.to_record()["stop"]["tick"] == 3
+
+
+def test_a_simulator_that_catches_the_stop_and_returns_records_the_first_stop_tick():
+    runner = Runner(Robot(), FallsOnTick(3))
+    result = runner.run(Swallower("return"), steps=10)
+    assert result.outcome is RunOutcome.EXECUTION_ERROR
+    assert "returned instead of letting StopRequested propagate" in result.error
+    assert result.stop.tick == 3
+    assert result.control_calls == 10
+
+
+def test_the_runner_latches_the_first_stop_and_does_not_call_the_evaluator_or_robot_again():
+    robot = Robot()
+    evaluator = FallsOnTick(3)
+    checked = []
+    original = evaluator.check
+    evaluator.check = lambda tick, sensors: checked.append(tick) or original(tick, sensors)
+    runner = Runner(robot, evaluator)
+    runner.run(Swallower("last"), steps=6)
+    assert checked == [1, 2, 3]
+    assert robot.calls == 2
+    assert runner.requested.tick == 3
 
 
 # --- StopRequest -----------------------------------------------------------------------------
@@ -346,6 +411,8 @@ def test_docs_record_the_decision_and_every_outcome():
     section = docs.split("## Stopping a trial early", 1)[1].split("\n## ", 1)[0]
     assert "livingproof-sim/issues/25" in section
     assert "evaluator's job, not the simulator's" in section
+    assert "The first stop is final" in section
+    assert "did not stop fully" in section
     for outcome in RunOutcome:
         assert re.search(rf"\| `{outcome.value}`", section), outcome.value
     for name in ("StopRequest(", "StopRequested(", "classify_run(", "RunResult", "to_record()"):
@@ -353,3 +420,7 @@ def test_docs_record_the_decision_and_every_outcome():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "## Stopping a trial early" in readme
     assert "mission-failure" in readme and "execution-error" in readme
+    assert "The first stop is final" in readme
+    stop_source = (ROOT / "src" / "livingproof_sim" / "stop.py").read_text(encoding="utf-8")
+    assert "The first stop is final: the runner keeps" in stop_source  # module docstring
+    assert "The first stop is final. The runner keeps" in stop_source  # StopRequested docstring

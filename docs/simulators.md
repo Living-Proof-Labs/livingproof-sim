@@ -120,13 +120,19 @@ an evaluator stop says nothing about the robot, so it stays an execution error.
 
 How a runner uses it:
 
-1. It wraps the robot it hands to `run_with_robot`. Before each `control` call it lets the
-   evaluator check the sensors; when the evaluator requests a stop, the wrapper raises
-   `StopRequested(request)` instead of calling the robot.
+1. It wraps the robot it hands to `run_with_robot`. It counts every `control` call. Before each
+   call it lets the evaluator check the sensors; when the evaluator requests a stop, the wrapper
+   keeps that `StopRequest` and raises `StopRequested(request)` instead of calling the robot.
+   The first stop is final: once a stop is latched the wrapper neither asks the evaluator nor
+   calls the robot again, and any later `control` call is counted and answered by raising
+   `StopRequested` with the first request again. A stop on the same tick as a robot error wins,
+   because the evaluator is checked before the robot.
 2. A `ControlledSimulator` lets `StopRequested` propagate out of `run_with_robot` unchanged and
    makes no further `control` calls. It never raises `StopRequested` itself.
-3. The runner calls `stop()` on the simulator, then `classify_run`, and records
-   `RunResult.to_record()` with the run.
+3. The runner calls `stop()` on the simulator, then `classify_run` with the call count and the
+   first stop as `requested`, and records `RunResult.to_record()` with the run. A simulator that
+   catches the stop and keeps calling `control`, then returns or re-raises, is an
+   `execution-error` ("did not stop fully") that records the first stop's tick.
 
 ### Outcomes
 
