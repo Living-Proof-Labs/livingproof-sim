@@ -71,6 +71,7 @@ no file.
 | `world` | The world to set up. |
 | `robot` | The robot's name. |
 | `robot_model` | Optional. The model the simulator should spawn, a mapping with the keys below. |
+| `media_dir` | Optional. Path of an existing directory the simulator may write trial media into, for example a screencast of the trial. See [Trial media](#trial-media). |
 
 `robot_model` has the same keys as `RobotModel.to_config()` in the robot contract
 (`livingproof-robot`); a simulator reads it as plain data. When the setup config has no `robot_model`, `run_with_robot` uses the robot's own `model().to_config()`.
@@ -85,6 +86,20 @@ no file.
 | `actuators` | Actuator names, in the order the controller writes them. |
 | `sensors` | Names of model sensors to return each control period. |
 | `control_dt_s` | Control period in seconds; the run loop calls `control` once per period. |
+
+### Trial media
+
+`media_dir` is how a runner asks for media of a trial. When the key is absent, or `None`, the
+simulator writes no media. When it is present, the directory already exists, and the simulator
+may write files into it during `run` or `run_with_robot`. It should not touch files it did not
+write. A runner records the `video/*` files the simulator added or changed there as role `video`
+evidence of the trial; the livingproof verifier records them at `trials/<trial>/video/<name>` in
+the run. Other files are not recorded. Write each file under its final name only when it is
+complete, so a runner never records a partial video.
+
+A simulator that ignores `media_dir` is still valid; the trial then has no media. A simulator
+that writes media but cannot (a missing encoder, for example) should fail `setup` with a message
+that says how to install what it needs or how to run without media.
 
 ### Observation values in a robot loop
 
@@ -156,6 +171,12 @@ livingproof-verifier.
 `{"status": "ready", "simulator": "mock", "world": <the world passed to setup, or None>}`
 and step 1 has `{"status": "done"}`. Observations passed to the constructor are returned
 untouched.
+
+When the setup config has a `media_dir`, each `run` and `run_with_robot` first writes
+`mock-media.txt` (`MOCK_MEDIA_FILE` in `livingproof_sim.contract`) into it: one line of plain
+text naming the trial. It is not a video, so the verifier records nothing from the mock. `setup`
+raises `TypeError` if `media_dir` is not a path and `ValueError` if it is not an existing
+directory. Without `media_dir` the mock writes nothing.
 
 `FakeSimulator` is a `ControlledSimulator`. `run_with_robot` returns the initial observation
 (step 0, time 0) followed by one observation per control period (step `n`, time `n *

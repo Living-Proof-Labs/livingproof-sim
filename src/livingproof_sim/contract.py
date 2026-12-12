@@ -2,13 +2,18 @@
 """Simulation backend contract and deterministic test double."""
 
 import copy
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from numbers import Real
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 DEFAULT_CONTROL_DT_S = 0.02
 """Control period the mock uses when no ``robot_model.control_dt_s`` is given."""
+
+MOCK_MEDIA_FILE = "mock-media.txt"
+"""Name of the plain-text file the mock writes into the setup config's ``media_dir``."""
 
 DEFAULT_LOOP_STEPS = 3
 """Control periods the mock runs in ``run_with_robot`` when the trial has no ``steps``."""
@@ -86,6 +91,10 @@ class FakeSimulator:
     observations, step 0 reports the ``world`` value passed to :meth:`setup` (or ``None``),
     so a reader of a run can see which world the runner asked the simulator to set up.
 
+    When the setup config has a ``media_dir``, each run writes :data:`MOCK_MEDIA_FILE`, a small
+    plain-text file naming the trial, into it. It is not a video, so a runner that records only
+    ``video/*`` media records nothing from the mock.
+
     :meth:`run_with_robot` closes the loop: it calls the robot's ``control`` once per control
     period (``robot_model.control_dt_s`` from the setup config, else the robot's own model,
     else ``0.02``) and records each call in ``control_calls``.
@@ -100,14 +109,17 @@ class FakeSimulator:
         self.stopped: bool = False
         self._is_setup: bool = False
         self._robot_model: dict[str, Any] | None = None
+        self._media_dir: Path | None = None
 
     def setup(self, config: dict[str, Any]) -> None:
         robot_model = config.get("robot_model")
         if robot_model is not None:
             _control_dt(robot_model)
+        media_dir = _media_dir(config.get("media_dir"))
         self.setup_configs.append(dict(config))
         self._world = config.get("world")
         self._robot_model = dict(robot_model) if robot_model is not None else None
+        self._media_dir = media_dir
         self._is_setup = True
         self.stopped = False
 
@@ -115,6 +127,7 @@ class FakeSimulator:
         if not self._is_setup:
             raise RuntimeError("Simulator.setup() must be called before run().")
         self.run_trials.append(dict(trial))
+        self._write_media(trial)
         if self._custom is not None:
             return list(self._custom)
         return [
@@ -144,6 +157,7 @@ class FakeSimulator:
             model = dict(robot.model().to_config())
         control_dt_s = _control_dt(model)
         self.run_trials.append(dict(trial))
+        self._write_media(trial)
         targets: dict[str, float] = {}
         observations = [_observe(0, 0.0, model, targets)]
         for tick in range(1, steps + 1):
@@ -170,6 +184,22 @@ class FakeSimulator:
     def stop(self) -> None:
         self.stopped = True
         self._is_setup = False
+
+    def _write_media(self, trial: Mapping[str, Any]) -> None:
+        if self._media_dir is not None:
+            text = f"mock simulator media for trial {trial.get('name')!r}\n"
+            (self._media_dir / MOCK_MEDIA_FILE).write_text(text, encoding="utf-8")
+
+
+def _media_dir(raw: Any) -> Path | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, (str, os.PathLike)):
+        raise TypeError("setup config 'media_dir' must be a path.")
+    path = Path(raw)
+    if not path.is_dir():
+        raise ValueError(f"setup config 'media_dir' is not an existing directory: {path}")
+    return path
 
 
 def _observe(
