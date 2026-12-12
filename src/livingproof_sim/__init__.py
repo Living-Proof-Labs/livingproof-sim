@@ -29,6 +29,7 @@ from livingproof_sim.validation import (
     ContractValidationError,
     load_schema,
     validate_setup,
+    validate_targets,
     validate_trial,
     validate_values,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "load_schema",
     "load_sim",
     "validate_setup",
+    "validate_targets",
     "validate_trial",
     "validate_values",
 ]

@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "click>=8.1",
     "jsonschema>=4.18.0",
-    "livingproof-robot>=1.5.0",
+    "livingproof-robot>=2.0.0",
 ]
 
 [project.scripts]
