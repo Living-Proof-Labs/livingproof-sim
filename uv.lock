@@ -110,16 +110,16 @@ wheels = [
 
 [[package]]
 name = "livingproof-robot"
-version = "2.0.0"
+version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "jsonschema" },
     { name = "referencing" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/86/d7/85e86c8369f645c20ac816459f9c5c75729f774073d37bbfebf4956b8a8e/livingproof_robot-2.0.0.tar.gz", hash = "sha256:58334ddfce3031a743c803e2476b5cff649ebcf3f6bba9c095e026ad8d442389", size = 75400, upload-time = "2026-12-12T06:49:07.508Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/02/29/7988c9ab054981bb4e62398d2cb080c4c186f0b903d1c800ad80edfccbff/livingproof_robot-2.1.1.tar.gz", hash = "sha256:c6f2c0d2f8506e2aa832210a361defb0961e1dad991b4e2dc54ea8228d20d24d", size = 77697, upload-time = "2026-12-12T11:54:30.909Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/75/87/d91da4183fbb877b5fa10b74a78c588b8f0eea9615f05eef7e7950df6e33/livingproof_robot-2.0.0-py3-none-any.whl", hash = "sha256:a799dd3de3cc5f801d612197efcdfa87c1e483315cf6edef1da6e0655f9eefab", size = 18097, upload-time = "2026-12-12T06:49:06.28Z" },
+    { url = "https://files.pythonhosted.org/packages/84/6f/1bd68039d6788ae4b65ed141ebad9a48cf58af5bafb7837690b0d95a0a17/livingproof_robot-2.1.1-py3-none-any.whl", hash = "sha256:0e637d35a83a41b5065fe507ccf4da5cc638e2b6635ac7abe53cd0f8d9ea08a5", size = 19207, upload-time = "2026-12-12T11:54:29.8Z" },
 ]
 
 [[package]]

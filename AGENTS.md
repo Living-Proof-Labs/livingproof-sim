@@ -1,7 +1,7 @@
 # Agent instructions
 
 <!-- renovate: guidelines -->
-[collaboration-guidelines v10.0.7](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.7/AGENTS.md)
+[collaboration-guidelines v10.0.11](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.11/AGENTS.md)
 applies, with its procedures, to every change in this repository.
 Resolved adoption commit: `6bd455d9cebef4d2b680e861d342f9e16fecb1c1`.
 
