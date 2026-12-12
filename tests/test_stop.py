@@ -18,6 +18,10 @@ from livingproof_sim import (
     classify_run,
 )
 
+# The required setup keys: trial and world, and robot (null for an open-loop run).
+BASE = {"trial": "t1", "world": None, "robot": None}
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 MODEL = {
@@ -81,7 +85,7 @@ class Runner:
         return self._robot.control(sensors, command)
 
     def run(self, sim, steps):
-        sim.setup({"robot_model": MODEL})
+        sim.setup({**BASE, "robot_model": MODEL})
         raised = None
         try:
             sim.run_with_robot({"steps": steps}, self)
@@ -138,7 +142,7 @@ def test_fake_simulator_lets_stop_requested_propagate_unchanged():
             raise StopRequested(request)
 
     sim = FakeSimulator()
-    sim.setup({"robot_model": MODEL})
+    sim.setup({**BASE, "robot_model": MODEL})
     with pytest.raises(StopRequested) as caught:
         sim.run_with_robot({"steps": 5}, Stops())
     assert caught.value.request is request
@@ -153,7 +157,7 @@ def test_fake_simulator_never_raises_or_builds_a_stop_itself():
     assert "StopRequest" not in names
     robot = Robot()
     sim = FakeSimulator()
-    sim.setup({"robot_model": MODEL})
+    sim.setup({**BASE, "robot_model": MODEL})
     sim.run_with_robot({"steps": 7}, robot)
     assert robot.calls == 7
 

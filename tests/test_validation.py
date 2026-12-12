@@ -38,8 +38,9 @@ VERIFIER_SETUPS = [
         "robot_model": ROBOT_MODEL,
     },
     {"trial": "walk", "world": None, "robot": "g1", "media_dir": "/tmp/media"},
-    {},
+    {"trial": "walk", "world": {"spec": {}, "sha256": DIGEST}, "robot": None},
 ]
+BASE = {"trial": "walk", "world": None, "robot": None}
 VERIFIER_TRIALS = [
     {"name": "walk"},
     {"name": "walk", "steps": 50, "command": {"velocity_command": [0.5, 0.0, 0.0]}},
@@ -87,14 +88,14 @@ def test_values_a_simulator_returns_are_valid():
 
 
 def test_any_mapping_and_tuple_are_accepted_like_dicts_and_lists():
-    validate_setup(MappingProxyType({"trial": "walk"}))
+    validate_setup(MappingProxyType(BASE))
     validate_values({"base_pose": {"position": (0.0, 0.0, 0.0), "quaternion": (1, 0, 0, 0)}})
 
 
 @pytest.mark.parametrize(
     ("validate", "document", "key", "what"),
     [
-        (validate_setup, {"trial": "walk", "medias_dir": "/tmp"}, "medias_dir", "setup config"),
+        (validate_setup, {**BASE, "medias_dir": "/tmp"}, "medias_dir", "setup config"),
         (validate_trial, {"name": "walk", "duration_s": 1.0}, "duration_s", "trial"),
         (validate_values, {**MUJOCO_VALUES, "pose": {}}, "pose", "observation values"),
         (
@@ -128,15 +129,15 @@ def test_an_unknown_key_is_rejected_by_name(validate, document, key, what):
 
 def test_every_unknown_key_is_named():
     with pytest.raises(ContractValidationError, match="unknown keys 'colour', 'size'"):
-        validate_setup({"colour": 1, "size": 2})
+        validate_setup({**BASE, "colour": 1, "size": 2})
 
 
 @pytest.mark.parametrize(
     ("validate", "document", "key"),
     [
-        (validate_setup, {"media_dir": 7}, "media_dir"),
-        (validate_setup, {"trial": None}, "trial"),
-        (validate_setup, {"robot_model": ["not", "a", "mapping"]}, "robot_model"),
+        (validate_setup, {**BASE, "media_dir": 7}, "media_dir"),
+        (validate_setup, {**BASE, "trial": None}, "trial"),
+        (validate_setup, {**BASE, "robot_model": ["not", "a", "mapping"]}, "robot_model"),
         (validate_trial, {"steps": -1}, "steps"),
         (validate_trial, {"steps": True}, "steps"),
         (validate_trial, {"command": [1]}, "command"),
@@ -174,7 +175,7 @@ def test_each_packaged_schema_closes_its_top_level(name):
 def test_the_mock_rejects_an_unknown_setup_key_and_keeps_no_config():
     fake = FakeSimulator()
     with pytest.raises(ContractValidationError, match="'medias_dir'"):
-        fake.setup({"trial": "walk", "medias_dir": "/tmp"})
+        fake.setup({**BASE, "medias_dir": "/tmp"})
     assert fake.setup_configs == []
     with pytest.raises(RuntimeError, match="setup\\(\\) must be called"):
         fake.run({"name": "walk"})
@@ -190,7 +191,7 @@ class _StillRobot:
 
 def test_the_mock_rejects_an_unknown_trial_key_in_run_and_run_with_robot():
     fake = FakeSimulator()
-    fake.setup({"robot_model": {"actuators": [], "sensors": [], "control_dt_s": 0.02}})
+    fake.setup({**BASE, "robot_model": {"actuators": [], "sensors": [], "control_dt_s": 0.02}})
     with pytest.raises(ContractValidationError, match="'trail'"):
         fake.run({"trail": "walk"})
     with pytest.raises(ContractValidationError, match="'duration_s'"):
@@ -216,7 +217,7 @@ class _NumberedSensorsRobot:
 
 def test_the_mock_checks_the_values_it_builds():
     fake = FakeSimulator()
-    fake.setup({})
+    fake.setup(BASE)
     with pytest.raises(ContractValidationError) as raised:
         fake.run_with_robot({"steps": 1}, _NumberedSensorsRobot())
     assert raised.value.key == "sensors"
@@ -226,3 +227,47 @@ def test_the_mock_checks_the_values_it_builds():
 def test_value_names_must_be_strings():
     with pytest.raises(ContractValidationError, match="'joints'"):
         validate_values({"joints": {3: {"position": 0.0, "velocity": 0.0}}})
+
+
+@pytest.mark.parametrize("key", ["trial", "world", "robot"])
+def test_a_missing_required_setup_key_is_rejected_by_name(key):
+    config = {k: v for k, v in VERIFIER_SETUPS[2].items() if k != key}
+    with pytest.raises(ContractValidationError) as raised:
+        validate_setup(config)
+    assert raised.value.key == key
+    assert str(raised.value) == f"setup config is missing required key {key!r}."
+
+
+def test_media_dir_and_robot_model_stay_optional_and_world_and_robot_may_be_null():
+    validate_setup(BASE)
+
+
+@pytest.mark.parametrize(
+    ("world", "key"),
+    [
+        ("hallway", "world"),
+        (["hallway"], "world"),
+        ({}, "world.id"),
+        ({"id": "hallway"}, "world.version"),
+        ({"id": "", "version": "1"}, "world.id"),
+        ({"id": "hallway", "version": "1", "colour": "red"}, "world.colour"),
+        ({"spec": {"id": "hallway"}}, "world.sha256"),
+        ({"spec": {"id": "hallway"}, "sha256": "ABC"}, "world.sha256"),
+        ({"spec": "hallway", "sha256": DIGEST}, "world.spec"),
+        ({"spec": {}, "sha256": DIGEST, "document": "w.json"}, "world.document"),
+        ({"sha256": DIGEST}, "world.sha256"),
+    ],
+)
+def test_world_is_only_a_named_world_or_a_world_document(world, key):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_setup({**BASE, "world": world})
+    assert raised.value.key == key
+
+
+def test_the_mock_rejects_a_string_world_and_a_setup_without_required_keys():
+    fake = FakeSimulator()
+    with pytest.raises(ContractValidationError, match="'world'"):
+        fake.setup({**BASE, "world": "hallway"})
+    with pytest.raises(ContractValidationError, match="missing required key 'trial'"):
+        fake.setup({})
+    assert fake.setup_configs == []

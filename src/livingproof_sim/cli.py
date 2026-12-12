@@ -25,7 +25,7 @@ def list_sims() -> None:
 def probe_fake() -> None:
     """Run a deterministic in-memory FakeSimulator trial and print observations."""
     fake = FakeSimulator()
-    fake.setup({"trial": "probe"})
+    fake.setup({"trial": "probe", "world": None, "robot": None})
     observations = fake.run({"name": "probe"})
     fake.stop()
     click.echo(

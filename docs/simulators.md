@@ -71,7 +71,8 @@ schemas, not these tables, are the source of truth:
 | [`trial.schema.json`](https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/trial.schema.json) | the `run(trial)` and `run_with_robot(trial, robot)` mapping | `validate_trial(trial)` |
 | [`values.schema.json`](https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/values.schema.json) | one observation's `values` | `validate_values(values)` |
 
-Every key is optional and unknown keys are rejected (`additionalProperties: false`), so a typo
+The setup config requires `trial`, `world` and `robot`; every other key is optional. Unknown keys
+are rejected (`additionalProperties: false`), so a typo
 or an undeclared key fails instead of being silently ignored. A failure raises
 `ContractValidationError`, a `ValueError` whose message names the bad key; its `key` attribute
 is the dotted path (for example `base_pose.yaw`) and `unknown` is true for a key the schema does
@@ -90,9 +91,9 @@ no file.
 
 | Key | Meaning |
 | --- | --- |
-| `trial` | The trial being run. |
-| `world` | The world to set up. |
-| `robot` | The robot's name. |
+| `trial` | Required. The trial being run. |
+| `world` | Required. The world to set up: `{id, version}` (a named world), `{spec, sha256}` with optional `id` and `version` (the parsed world document and the SHA-256 of the bytes the runner read), or `null` for none. |
+| `robot` | Required. The robot's name, or `null` for an open-loop run without a robot. |
 | `robot_model` | Optional. The model the simulator should spawn, a mapping with the keys below. |
 | `media_dir` | Optional. Path of an existing directory the simulator may write trial media into, for example a screencast of the trial. See [Trial media](#trial-media). |
 

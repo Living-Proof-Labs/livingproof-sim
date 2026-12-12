@@ -15,6 +15,11 @@ from livingproof_sim import (
     load_sim,
 )
 
+# The required setup keys: trial and world, and robot (null for an open-loop run).
+BASE = {"trial": "t1", "world": None, "robot": None}
+HALLWAY = {"id": "hallway", "version": "1"}
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 MODEL = {
@@ -83,7 +88,7 @@ def _documented_value_keys() -> dict[str, str]:
 
 def _ready(model=MODEL) -> FakeSimulator:
     fake = FakeSimulator()
-    fake.setup({"robot_model": model} if model is not None else {})
+    fake.setup({**BASE, "robot_model": model} if model is not None else BASE)
     return fake
 
 
@@ -147,9 +152,9 @@ def test_robot_controller_needs_model_and_control():
 
 def test_run_without_a_robot_is_unchanged_after_setup_with_a_robot_model():
     fake = FakeSimulator()
-    fake.setup({"world": "hallway", "robot_model": MODEL})
+    fake.setup({**BASE, "world": HALLWAY, "robot_model": MODEL})
     first, second = fake.run({"name": "t1"})
-    assert first.values == {"status": "ready", "simulator": "mock", "world": "hallway"}
+    assert first.values == {"status": "ready", "simulator": "mock", "world": HALLWAY}
     assert (second.step, second.time_s, second.values) == (1, 0.02, {"status": "done"})
     assert fake.control_calls == []
 
@@ -265,7 +270,7 @@ def test_run_with_robot_before_setup_and_after_stop_raise():
     robot = Robot()
     with pytest.raises(RuntimeError, match="setup\\(\\) must be called before run_with_robot"):
         fake.run_with_robot({}, robot)
-    fake.setup({})
+    fake.setup(BASE)
     fake.run_with_robot({"steps": 1}, robot)
     fake.stop()
     with pytest.raises(RuntimeError, match="setup\\(\\) must be called before run_with_robot"):
@@ -323,7 +328,7 @@ def test_none_control_result_counts_as_no_change():
 def test_setup_rejects_a_bad_control_dt(bad):
     fake = FakeSimulator()
     with pytest.raises(ValueError, match="control_dt_s"):
-        fake.setup({"robot_model": {**MODEL, "control_dt_s": bad}})
+        fake.setup({**BASE, "robot_model": {**MODEL, "control_dt_s": bad}})
     assert fake.setup_configs == []
 
 
@@ -335,7 +340,7 @@ def test_a_bad_control_dt_from_the_robots_own_model_is_rejected():
 
 def test_setup_rejects_a_non_mapping_robot_model():
     with pytest.raises(TypeError, match="robot_model"):
-        FakeSimulator().setup({"robot_model": ["not", "a", "mapping"]})
+        FakeSimulator().setup({**BASE, "robot_model": ["not", "a", "mapping"]})
 
 
 def test_loop_observation_values_have_exactly_the_documented_keys():

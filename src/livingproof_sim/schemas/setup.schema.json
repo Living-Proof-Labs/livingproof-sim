@@ -2,19 +2,45 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/setup.schema.json",
   "title": "livingproof-sim setup config",
-  "description": "The mapping a runner passes to Simulator.setup(config). Every key is optional; unknown keys are rejected.",
+  "description": "The mapping a runner passes to Simulator.setup(config). trial, world and robot are required (world and robot may be null); robot_model and media_dir are optional. Unknown keys are rejected.",
   "type": "object",
   "additionalProperties": false,
+  "required": [
+    "trial",
+    "world",
+    "robot"
+  ],
   "properties": {
     "trial": {
       "description": "The name of the trial being run.",
       "type": "string"
     },
     "world": {
-      "description": "The world to set up, as the runner resolved it (for example {id, version}, or {spec, sha256} with optional id and version), or null. Its inner shape is the simulator's to check."
+      "description": "The world to set up, or null for none: {id, version} names a world, or {spec, sha256} with optional id and version carries the parsed world document and the digest of the bytes the runner read.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "if": {
+        "type": "object",
+        "required": [
+          "spec"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/world_document"
+      },
+      "else": {
+        "if": {
+          "type": "object"
+        },
+        "then": {
+          "$ref": "#/$defs/named_world"
+        }
+      }
     },
     "robot": {
-      "description": "The robot's name, or null.",
+      "description": "The robot's name, or null for an open-loop run without a robot.",
       "type": [
         "string",
         "null"
@@ -31,6 +57,55 @@
         "string",
         "null"
       ]
+    }
+  },
+  "$defs": {
+    "named_world": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "A world named by id and version."
+    },
+    "world_document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spec",
+        "sha256"
+      ],
+      "properties": {
+        "spec": {
+          "description": "The parsed world document.",
+          "type": "object"
+        },
+        "sha256": {
+          "description": "SHA-256 of the world document's bytes, lowercase hex.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "A parsed world document and the digest of the bytes the runner read; id and version, when given, are the names the runner used."
     }
   }
 }

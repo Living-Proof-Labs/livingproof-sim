@@ -112,6 +112,10 @@ def _describe(error: ValidationError, what: str) -> ContractValidationError:
             key=".".join([*path, unknown[0]]),
             unknown=True,
         )
+    if error.validator == "required" and isinstance(error.instance, Mapping):
+        missing = [str(key) for key in error.validator_value if key not in error.instance]
+        key = ".".join([*path, missing[0]])
+        return ContractValidationError(f"{what} is missing required key {key!r}.", key=key)
     key = ".".join(path) or None
     where = f"{what} {key!r}" if key else what
     return ContractValidationError(f"{where}: {error.message}", key=key)
