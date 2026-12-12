@@ -66,11 +66,38 @@ def test_a_bad_value_is_reported_before_an_unknown_name():
     assert raised.value.key == "hip"
 
 
-@pytest.mark.parametrize("model", [{}, {"actuators": "hip"}, {"actuators": [1]}, None, ["hip"]])
-def test_a_model_without_actuator_names_is_refused(model):
+@pytest.mark.parametrize(
+    ("model", "text"),
+    [
+        ({}, "robot_model has no 'actuators' list"),
+        ({"actuators": []}, "robot_model 'actuators' is empty"),
+        ({"actuators": ()}, "robot_model 'actuators' is empty"),
+        ({"actuators": "hip"}, "must be a list of actuator names, got 'hip'"),
+        ({"actuators": [1]}, "must be a list of actuator names, got [1]"),
+        (None, "robot_model must be a mapping with an 'actuators' list, got NoneType"),
+        (["hip"], "robot_model must be a mapping with an 'actuators' list, got list"),
+    ],
+)
+@pytest.mark.parametrize("targets", [{"hip": 1.0}, {}])
+def test_a_model_without_actuator_names_is_refused_first_and_says_why(model, text, targets):
     with pytest.raises(ContractValidationError) as raised:
-        validate_targets({"hip": 1.0}, model)
+        validate_targets(targets, model)
     assert raised.value.key == "robot_model.actuators"
+    assert raised.value.unknown is False
+    assert text in str(raised.value)
+
+
+@pytest.mark.parametrize("value", [10**400, -(10**400)])
+def test_an_integer_too_large_for_a_float_names_its_actuator(value):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"knee": value}, MODEL)
+    assert raised.value.key == "knee"
+    assert raised.value.unknown is False
+    assert "too large to apply as a float" in str(raised.value)
+
+
+def test_a_large_integer_that_fits_a_float_is_valid():
+    validate_targets({"hip": 10**300}, MODEL)
 
 
 def test_the_targets_schema_is_the_one_livingproof_robot_ships():

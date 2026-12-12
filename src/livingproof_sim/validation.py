@@ -97,16 +97,15 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
     every name must be one of `robot_model["actuators"]`, the setup config's `robot_model`. An
     empty mapping is valid and keeps the previous targets.
 
+    The model is checked first: a `robot_model` without a non-empty list of actuator names
+    raises with `key` `robot_model.actuators`, even for empty targets.
+
     Raises :class:`ContractValidationError` (a `ValueError`) whose `key` is the bad actuator
     name (`unknown` is true for a name the model does not have), or `robot_model.actuators`
-    when the model has no actuator list.
+    when the model has no usable actuator list.
     """
-    actuators = robot_model.get("actuators") if isinstance(robot_model, Mapping) else None
-    if not isinstance(actuators, (list, tuple)) or not all(isinstance(a, str) for a in actuators):
-        raise ContractValidationError(
-            "robot_model 'actuators' must be the list of actuator names.",
-            key="robot_model.actuators",
-        )
+    _check_actuators(robot_model)
+    actuators = robot_model["actuators"]
     errors = sorted(
         _targets_validator().iter_errors(targets),
         key=lambda error: [str(part) for part in error.absolute_path],
@@ -120,7 +119,17 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
             )
         raise _describe(error, "control targets")
     for name, value in targets.items():
-        if not math.isfinite(value):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            # An int beyond the float range (about 1.8e308) passes the schema's "number" but
+            # cannot be applied; don't put its digits in the message.
+            raise ContractValidationError(
+                f"control targets {name!r}: an integer of {value.bit_length()} bits is too large "
+                "to apply as a float",
+                key=name,
+            ) from None
+        if not finite:
             raise ContractValidationError(
                 f"control targets {name!r}: {value!r} is not a finite number", key=name
             )
@@ -131,6 +140,31 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
             f"the model's actuators: {', '.join(sorted(actuators))}.",
             key=unknown[0],
             unknown=True,
+        )
+
+
+def _check_actuators(robot_model: Any) -> None:
+    if not isinstance(robot_model, Mapping):
+        raise ContractValidationError(
+            f"robot_model must be a mapping with an 'actuators' list, got "
+            f"{type(robot_model).__name__}.",
+            key="robot_model.actuators",
+        )
+    if "actuators" not in robot_model:
+        raise ContractValidationError(
+            "robot_model has no 'actuators' list, so no target can be checked against it.",
+            key="robot_model.actuators",
+        )
+    actuators = robot_model["actuators"]
+    if not isinstance(actuators, (list, tuple)) or not all(isinstance(a, str) for a in actuators):
+        raise ContractValidationError(
+            f"robot_model 'actuators' must be a list of actuator names, got {actuators!r}.",
+            key="robot_model.actuators",
+        )
+    if not actuators:
+        raise ContractValidationError(
+            "robot_model 'actuators' is empty; a robot model names at least one actuator.",
+            key="robot_model.actuators",
         )
 
 

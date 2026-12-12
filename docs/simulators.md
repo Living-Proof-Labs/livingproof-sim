@@ -94,17 +94,20 @@ be a `str` (only `FakeSimulator` turns an `os.PathLike` into a string before it 
 returns. `robot_model` is the setup config's `robot_model` (only its `actuators` list is read).
 It checks, in this order, that:
 
+0. `robot_model` is a mapping with a non-empty list of actuator names. Otherwise it raises with
+   `key` `"robot_model.actuators"` and a message saying what is wrong (not a mapping, no
+   `actuators`, not a list of names, or empty), even when `targets` is empty.
 1. `targets` is a mapping from a non-empty string name to a number, by livingproof-robot's
    control-targets schema, resolved offline from the installed livingproof-robot. A boolean or
    a string is not a number.
-2. every number is finite: the schema's `number` also admits `nan` and `inf`, which no simulator
-   can apply, so this package refuses them.
+2. every number is finite and fits a float: the schema's `number` also admits `nan`, `inf` and
+   integers beyond the float range (such as `10**400`), which no simulator can apply, so this
+   package refuses them.
 3. every name is one of the model's actuators.
 
 An empty mapping is valid (it keeps the previous targets). Failure raises
 `ContractValidationError`, a `ValueError`, whose `key` is the bad actuator name and whose `unknown`
-is true for a name the model does not have. A model without an `actuators` list of names raises it
-with `key` `"robot_model.actuators"`. The check needs livingproof-robot 2.0.0 or later, the first
+is true for a name the model does not have. The check needs livingproof-robot 2.0.0 or later, the first
 release that ships the control-targets schema.
 
 ### Migrating to the schema-validated contract
@@ -124,7 +127,8 @@ now be refused:
 | A `pathlib.Path` `media_dir` passed to `validate_setup` | `setup config 'media_dir': ... is not of type 'string', 'null'` | Pass `str(path)`; `validate_setup` checks JSON data. |
 
 To check a config before you call a simulator, call `validate_setup`, `validate_trial` or
-`validate_values` and read the error's `key`.
+`validate_values`, and in a simulator check `robot.control()` output with `validate_targets`;
+read the error's `key`.
 
 ### Setup config
 
