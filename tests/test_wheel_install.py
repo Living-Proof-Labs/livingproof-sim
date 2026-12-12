@@ -55,7 +55,14 @@ def test_clean_wheel_install(tmp_path):
         "info = describe_sim('mock'); "
         "assert info.distribution == 'livingproof-sim' and info.version, info; "
         "sim = load_sim('mock'); sim.setup({'world': 'w'}); "
-        "assert sim.run({})[0].values['world'] == 'w'; sim.stop()"
+        "assert sim.run({})[0].values['world'] == 'w'; sim.stop(); "
+        "from livingproof_sim import validate_setup, validate_trial, validate_values; "
+        "validate_setup({'media_dir': '/tmp'}); validate_trial({'name': 't'}); "
+        "validate_values({'contacts': []})\n"
+        "from livingproof_sim import ContractValidationError\n"
+        "try:\n    validate_setup({'medias_dir': '/tmp'})\n"
+        "except ContractValidationError as error:\n    assert error.key == 'medias_dir', error\n"
+        "else:\n    raise AssertionError('unknown key accepted')"
     )
     resolved = subprocess.run(
         [str(python), "-I", "-c", sims], capture_output=True, text=True, check=False

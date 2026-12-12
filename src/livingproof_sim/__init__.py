@@ -25,6 +25,13 @@ from livingproof_sim.stop import (
     StopRequested,
     classify_run,
 )
+from livingproof_sim.validation import (
+    ContractValidationError,
+    load_schema,
+    validate_setup,
+    validate_trial,
+    validate_values,
+)
 
 try:
     __version__ = version("livingproof-sim")
@@ -33,6 +40,7 @@ except PackageNotFoundError:
 
 __all__ = [
     "STOP_REASON_PATTERN",
+    "ContractValidationError",
     "ControlledSimulator",
     "FakeSimulator",
     "RobotController",
@@ -48,5 +56,9 @@ __all__ = [
     "available_sims",
     "classify_run",
     "describe_sim",
+    "load_schema",
     "load_sim",
+    "validate_setup",
+    "validate_trial",
+    "validate_values",
 ]

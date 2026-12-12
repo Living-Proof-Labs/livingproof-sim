@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/trial.schema.json",
+  "title": "livingproof-sim trial",
+  "description": "The mapping a runner passes to Simulator.run(trial) and ControlledSimulator.run_with_robot(trial, robot). Every key is optional; unknown keys are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "description": "The trial's name.",
+      "type": "string"
+    },
+    "steps": {
+      "description": "The number of control periods to run.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "command": {
+      "description": "The command passed to robot.control(sensors, command) every control period.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

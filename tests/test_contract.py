@@ -2,6 +2,7 @@
 import pytest
 
 from livingproof_sim import FakeSimulator, SimulationObservation, Simulator
+from livingproof_sim.contract import MOCK_MEDIA_FILE
 
 
 def test_fake_simulator_satisfies_protocol():
@@ -13,15 +14,15 @@ def test_fake_simulator_lifecycle_and_determinism():
     expected = [SimulationObservation(step=0, time_s=0.1, values={"x": 1.0})]
     fake = FakeSimulator(observations=expected)
     with pytest.raises(RuntimeError, match="setup\\(\\) must be called"):
-        fake.run({"trial": "t1"})
+        fake.run({"name": "t1"})
 
     fake.setup({"world": "hallway"})
-    obs = fake.run({"trial": "t1"})
+    obs = fake.run({"name": "t1"})
     fake.stop()
 
     assert obs == expected
     assert fake.setup_configs == [{"world": "hallway"}]
-    assert fake.run_trials == [{"trial": "t1"}]
+    assert fake.run_trials == [{"name": "t1"}]
     assert fake.stopped is True
 
 
@@ -39,7 +40,7 @@ def test_default_observations_echo_the_setup_world():
 
 def test_default_observations_report_no_world_when_none_is_given():
     fake = FakeSimulator()
-    fake.setup({"backend": "fake"})
+    fake.setup({"trial": "t1"})
     first, _ = fake.run({"name": "t1"})
     assert first.values == {"status": "ready", "simulator": "mock", "world": None}
 
@@ -61,3 +62,63 @@ def test_custom_observations_are_returned_untouched():
     fake = FakeSimulator(observations=custom)
     fake.setup({"world": "hallway"})
     assert fake.run({}) == custom
+
+
+class _StillRobot:
+    def model(self):
+        raise AssertionError("the setup config's robot_model is used")
+
+    def control(self, sensors, command):
+        return {}
+
+
+ROBOT_MODEL = {"actuators": [], "sensors": [], "control_dt_s": 0.02}
+
+
+def test_mock_writes_a_small_non_video_file_into_media_dir_on_each_run(tmp_path):
+    fake = FakeSimulator()
+    fake.setup({"world": "hallway", "media_dir": str(tmp_path)})
+    fake.run({"name": "walk"})
+    assert (tmp_path / MOCK_MEDIA_FILE).read_text(encoding="utf-8") == (
+        "mock simulator media for trial 'walk'\n"
+    )
+
+    fake.setup({"robot_model": ROBOT_MODEL, "media_dir": str(tmp_path)})
+    fake.run_with_robot({"name": "loop", "steps": 2}, _StillRobot())
+    assert [p.name for p in tmp_path.iterdir()] == [MOCK_MEDIA_FILE]
+    assert "'loop'" in (tmp_path / MOCK_MEDIA_FILE).read_text(encoding="utf-8")
+
+
+def test_without_media_dir_the_mock_writes_nothing_and_runs_as_before(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeSimulator()
+    fake.setup({"world": "hallway"})
+    observations = fake.run({"name": "walk"})
+    fake.setup({"robot_model": ROBOT_MODEL})
+    fake.run_with_robot({"name": "loop", "steps": 2}, _StillRobot())
+    assert list(tmp_path.iterdir()) == []
+    assert observations[0].values == {"status": "ready", "simulator": "mock", "world": "hallway"}
+    assert fake.setup_configs == [{"world": "hallway"}, {"robot_model": ROBOT_MODEL}]
+
+
+def test_a_later_setup_without_media_dir_writes_no_media(tmp_path):
+    fake = FakeSimulator()
+    fake.setup({"media_dir": str(tmp_path)})
+    fake.stop()
+    fake.setup({})
+    fake.run({"name": "walk"})
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("media_dir", "error"),
+    [("missing", ValueError), ("file.txt", ValueError), (7, TypeError)],
+)
+def test_setup_rejects_a_media_dir_that_is_not_an_existing_directory(tmp_path, media_dir, error):
+    (tmp_path / "file.txt").write_text("x", encoding="utf-8")
+    if isinstance(media_dir, str):
+        media_dir = str(tmp_path / media_dir)
+    fake = FakeSimulator()
+    with pytest.raises(error, match="media_dir"):
+        fake.setup({"media_dir": media_dir})
+    assert fake.setup_configs == []

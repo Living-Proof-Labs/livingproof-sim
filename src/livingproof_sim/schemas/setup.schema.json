@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/setup.schema.json",
+  "title": "livingproof-sim setup config",
+  "description": "The mapping a runner passes to Simulator.setup(config). Every key is optional; unknown keys are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "trial": {
+      "description": "The name of the trial being run.",
+      "type": "string"
+    },
+    "world": {
+      "description": "The world to set up, as the runner resolved it (for example {id, version}, or {spec, sha256} with optional id and version), or null. Its inner shape is the simulator's to check."
+    },
+    "robot": {
+      "description": "The robot's name, or null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "robot_model": {
+      "description": "Optional. The model the simulator should spawn: the mapping RobotModel.to_config() returns in livingproof-robot.",
+      "$comment": "Pending livingproof-robot#25: this becomes a $ref to the robot model schema defined once in livingproof-robot. Until then only the type is checked here.",
+      "type": "object"
+    },
+    "media_dir": {
+      "description": "Path of an existing directory the simulator may write trial media into. When absent or null the simulator writes no media.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

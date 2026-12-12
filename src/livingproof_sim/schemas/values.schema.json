@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/values.schema.json",
+  "title": "livingproof-sim observation values",
+  "description": "The values of one SimulationObservation (step, time_s, values). They are the sensors a robot controller receives and what evaluators grade. Every key is optional; unknown keys are rejected. Lengths in metres, angles in radians, time in seconds; positions and orientations are in the world's frame unless a key says otherwise.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "sensors": {
+      "description": "Model sensor name to its reading, a list of numbers in the sensor's own SI units (the model's sensor definition says which).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "joints": {
+      "description": "Joint name to its state. A hinge joint has a position in rad and a velocity in rad/s; a slide joint m and m/s. A multi-degree-of-freedom joint gives lists: a ball joint a quaternion [w, x, y, z] and an angular velocity [wx, wy, wz] in rad/s in the joint's local frame; a free joint [x, y, z, w, qx, qy, qz] (position in m and orientation in the world's frame) and [vx, vy, vz, wx, wy, wz] (m/s, then rad/s in the body's local frame).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "position",
+          "velocity"
+        ],
+        "properties": {
+          "position": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            ]
+          },
+          "velocity": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "base_pose": {
+      "description": "The robot base body's pose in the world's frame.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "quaternion"
+      ],
+      "properties": {
+        "position": {
+          "description": "[x, y, z] in m.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "quaternion": {
+          "description": "[w, x, y, z], scalar first.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "contacts": {
+      "description": "Contacts between the robot and the world.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "geom_a",
+          "geom_b",
+          "depth"
+        ],
+        "properties": {
+          "geom_a": {
+            "description": "The first geom's name (the pair is sorted).",
+            "type": "string"
+          },
+          "geom_b": {
+            "description": "The second geom's name.",
+            "type": "string"
+          },
+          "depth": {
+            "description": "Penetration depth in m; positive means the geoms overlap.",
+            "type": "number"
+          }
+        }
+      }
+    },
+    "media": {
+      "description": "Trial media the simulator wrote into the setup config's media_dir, on the last observation of a completed trial.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/media"
+      }
+    },
+    "actuator_targets": {
+      "description": "Mock only. The last non-empty actuator targets it received: actuator name to number.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "robot_model": {
+      "description": "Mock only. The robot_model in use: the setup config's, else the robot's own.",
+      "$comment": "Pending livingproof-robot#25: becomes a $ref to the robot model schema defined in livingproof-robot.",
+      "type": "object"
+    },
+    "status": {
+      "description": "Mock only, open loop: \"ready\" on step 0, \"done\" on step 1.",
+      "type": "string"
+    },
+    "simulator": {
+      "description": "Mock only, open loop: the simulator's name.",
+      "type": "string"
+    },
+    "world": {
+      "description": "Mock only, open loop: the world passed to setup, or null."
+    }
+  },
+  "$defs": {
+    "media": {
+      "description": "A reference to one media file. role is \"video\", the evidence role livingproof-verifier and livingproof-results record it under.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "path",
+        "media_type"
+      ],
+      "properties": {
+        "role": {
+          "const": "video"
+        },
+        "path": {
+          "description": "Path relative to media_dir.",
+          "type": "string",
+          "minLength": 1
+        },
+        "media_type": {
+          "description": "The file's media type, for example video/webm.",
+          "type": "string",
+          "pattern": "^video/"
+        },
+        "codec": {
+          "description": "The video codec, for example vp9.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the finished file, lowercase hex.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "description": "File size in bytes.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "description": "Frame width in pixels.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "description": "Frame height in pixels.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "frames": {
+          "description": "Number of frames.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_s": {
+          "description": "Duration in seconds of simulation time.",
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
