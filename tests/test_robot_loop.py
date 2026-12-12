@@ -395,14 +395,17 @@ def test_readme_documents_the_robot_loop():
     assert "Steppable" not in readme
 
 
-def test_the_simulator_does_not_import_the_robot_package_at_runtime():
+def test_the_simulator_imports_only_the_robot_schema_registry():
+    """livingproof-sim depends on livingproof-robot only for the robot model schema (#30)."""
+    imported = set()
     for path in (ROOT / "src" / "livingproof_sim").glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            names = []
             if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            for name in names:
-                assert not name.startswith("livingproof_robot"), f"{path.name} imports {name}"
+                for alias in node.names:
+                    assert not alias.name.startswith("livingproof_robot"), path.name
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
+                "livingproof_robot"
+            ):
+                imported |= {(path.name, node.module, alias.name) for alias in node.names}
+    assert imported == {("validation.py", "livingproof_robot", "schema_registry")}

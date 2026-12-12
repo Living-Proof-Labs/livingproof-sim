@@ -14,6 +14,7 @@ from importlib.resources import files
 from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError, validators
+from livingproof_robot import schema_registry
 
 SETUP_SCHEMA_FILE = "setup.schema.json"
 """File name of the setup config schema in the package's ``schemas`` directory."""
@@ -88,7 +89,9 @@ def validate_values(values: Any) -> None:
 
 @cache
 def _validator(schema_name: str) -> Any:
-    return _Validator(load_schema(schema_name))
+    # livingproof-robot's registry resolves the robot_model $ref offline, from the robot model
+    # schema packaged with livingproof-robot, so the model is defined once, there.
+    return _Validator(load_schema(schema_name), registry=schema_registry())
 
 
 def _validate(document: Any, schema_name: str, what: str) -> None:

@@ -25,7 +25,11 @@ BASE = {"trial": "t1", "world": None, "robot": None}
 ROOT = Path(__file__).resolve().parents[1]
 
 MODEL = {
+    "format": "mjcf",
     "path": "/models/robot.xml",
+    "sha256": "0" * 64,
+    "base_body": "pelvis",
+    "keyframe": None,
     "actuators": ["hip"],
     "sensors": ["imu"],
     "control_dt_s": 0.05,

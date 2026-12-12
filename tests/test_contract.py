@@ -78,7 +78,16 @@ class _StillRobot:
         return {}
 
 
-ROBOT_MODEL = {"actuators": [], "sensors": [], "control_dt_s": 0.02}
+ROBOT_MODEL = {
+    "format": "mjcf",
+    "path": "/models/robot.xml",
+    "sha256": "0" * 64,
+    "base_body": "pelvis",
+    "keyframe": None,
+    "actuators": ["hip"],
+    "sensors": ["imu"],
+    "control_dt_s": 0.02,
+}
 
 
 def test_mock_writes_a_small_non_video_file_into_media_dir_on_each_run(tmp_path):
