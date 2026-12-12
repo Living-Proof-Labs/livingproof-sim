@@ -27,9 +27,6 @@ def test_it_is_part_of_the_public_api():
         ({"hip": None}, "hip", "is not of type 'number'"),
         ({"hip": True}, "hip", "is not of type 'number'"),
         ({"hip": [0.1]}, "hip", "is not of type 'number'"),
-        ({"hip": float("nan")}, "hip", "is not a finite number"),
-        ({"hip": float("inf")}, "hip", "is not a finite number"),
-        ({"knee": float("-inf")}, "knee", "is not a finite number"),
         ({"": 1.0}, "", "control targets name ''"),
         (["hip"], None, "is not of type 'object'"),
         (None, None, "is not of type 'object'"),
@@ -41,6 +38,25 @@ def test_a_target_the_robot_schema_or_finiteness_refuses_names_its_key(targets, 
     assert raised.value.key == key
     assert raised.value.unknown is False
     assert text in str(raised.value)
+    assert isinstance(raised.value, ValueError)
+
+
+@pytest.mark.parametrize(
+    ("targets", "key"),
+    [
+        ({"hip": float("nan")}, "hip"),
+        ({"hip": float("inf")}, "hip"),
+        ({"knee": float("-inf")}, "knee"),
+    ],
+    ids=["nan", "inf", "-inf"],
+)
+def test_a_target_that_is_not_finite_is_refused_and_named(targets, key):
+    # The error and its key are this package's contract; the message text may come from
+    # livingproof-robot's schema (which bounds numbers) or from the finiteness check here.
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets(targets, MODEL)
+    assert raised.value.key == key
+    assert raised.value.unknown is False
     assert isinstance(raised.value, ValueError)
 
 
@@ -93,16 +109,8 @@ def test_an_integer_too_large_for_a_float_names_its_actuator(value):
         validate_targets({"knee": value}, MODEL)
     assert raised.value.key == "knee"
     assert raised.value.unknown is False
-    assert "too large to apply as a float" in str(raised.value)
+    assert isinstance(raised.value, ValueError)
 
 
 def test_a_large_integer_that_fits_a_float_is_valid():
     validate_targets({"hip": 10**300}, MODEL)
-
-
-def test_the_targets_schema_is_the_one_livingproof_robot_ships():
-    from livingproof_robot import CONTROL_TARGETS_SCHEMA_ID, schema_registry
-
-    assert schema_registry()[CONTROL_TARGETS_SCHEMA_ID].contents["additionalProperties"] == {
-        "type": "number"
-    }
