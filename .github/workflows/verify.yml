@@ -115,7 +115,7 @@ jobs:
       contents: read
       actions: read
     with:
-      image-ref: ghcr.io/living-proof-labs/livingproof:7.0.0@sha256:39bcb86b03ccbf8291254e01e8bc3e9715f7ba28eb0037928318ae0817f0e5cc
+      image-ref: ghcr.io/living-proof-labs/livingproof:8.0.0@sha256:bb26275278984de6871778bead885988e77a33217978e1bd94b5bc68debe0e88
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
       summary-label: Sim candidate
       artifact-prefix: sim-candidate
