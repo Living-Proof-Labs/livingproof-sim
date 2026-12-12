@@ -136,8 +136,7 @@
       }
     },
     "robot_model": {
-      "description": "Mock only. The robot_model in use: the setup config's, else the robot's own.",
-      "$comment": "Pending livingproof-robot#25: becomes a $ref to the robot model schema defined in livingproof-robot.",
+      "description": "Mock only. The robot_model in use: the setup config's (checked by the setup schema), else the robot's own model().to_config() as the mock received it.",
       "type": "object"
     },
     "status": {

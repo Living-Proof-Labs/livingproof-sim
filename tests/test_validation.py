@@ -191,7 +191,7 @@ class _StillRobot:
 
 def test_the_mock_rejects_an_unknown_trial_key_in_run_and_run_with_robot():
     fake = FakeSimulator()
-    fake.setup({**BASE, "robot_model": {"actuators": [], "sensors": [], "control_dt_s": 0.02}})
+    fake.setup({**BASE, "robot_model": ROBOT_MODEL})
     with pytest.raises(ContractValidationError, match="'trail'"):
         fake.run({"trail": "walk"})
     with pytest.raises(ContractValidationError, match="'duration_s'"):
@@ -309,3 +309,45 @@ def test_the_mock_accepts_a_path_media_dir_and_records_it_as_a_string(tmp_path):
     assert fake.setup_configs == [{**BASE, "media_dir": str(tmp_path)}]
     fake.run({"name": "walk"})
     assert [p.name for p in tmp_path.iterdir()] == ["mock-media.txt"]
+
+
+def test_robot_model_refers_to_the_livingproof_robot_model_schema():
+    from livingproof_robot import ROBOT_MODEL_SCHEMA_ID
+
+    assert load_schema("setup.schema.json")["properties"]["robot_model"]["$ref"] == (
+        ROBOT_MODEL_SCHEMA_ID
+    )
+
+
+def test_a_real_robot_models_config_is_a_valid_robot_model():
+    from livingproof_robot import FakeRobot
+
+    validate_setup({**BASE, "robot_model": FakeRobot().model().to_config()})
+    validate_setup({**BASE, "robot_model": ROBOT_MODEL})
+    validate_setup({**BASE, "robot_model": {**ROBOT_MODEL, "keyframe": "stand"}})
+
+
+@pytest.mark.parametrize(
+    ("robot_model", "key", "unknown"),
+    [
+        ({**ROBOT_MODEL, "colour": "red"}, "robot_model.colour", True),
+        ({k: v for k, v in ROBOT_MODEL.items() if k != "sha256"}, "robot_model.sha256", False),
+        ({**ROBOT_MODEL, "format": "urdf"}, "robot_model.format", False),
+        ({**ROBOT_MODEL, "actuators": []}, "robot_model.actuators", False),
+        ({**ROBOT_MODEL, "control_dt_s": 0}, "robot_model.control_dt_s", False),
+        ({**ROBOT_MODEL, "path": ""}, "robot_model.path", False),
+        (None, "robot_model", False),
+    ],
+)
+def test_a_robot_model_the_robot_schema_refuses_is_refused(robot_model, key, unknown):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_setup({**BASE, "robot_model": robot_model})
+    assert raised.value.key == key
+    assert raised.value.unknown is unknown
+
+
+def test_the_mock_refuses_a_partial_robot_model():
+    fake = FakeSimulator()
+    with pytest.raises(ContractValidationError, match="robot_model.format"):
+        fake.setup({**BASE, "robot_model": {"actuators": ["hip"], "control_dt_s": 0.02}})
+    assert fake.setup_configs == []

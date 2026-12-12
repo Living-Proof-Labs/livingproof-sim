@@ -29,22 +29,24 @@ With its default observations, `FakeSimulator.run` reports the `world` value pas
 
 ## Driving a simulator with a robot
 
-The simulator closes the control loop. `ControlledSimulator` is an optional extension: a `Simulator` that also has `run_with_robot(trial, robot)`, which calls `robot.control(sensors, command)` once every control period (`control_dt_s`) and applies the returned actuator targets to the next period. A simulator with only `setup`, `run` and `stop` is still a valid `Simulator`, and `run(trial)` needs no robot. The `robot` is any object with `model()` and `control(sensors, command)`, the `ControllableRobot` contract of [livingproof-robot](https://github.com/Living-Proof-Labs/livingproof-robot); this package describes it with the local structural protocol `RobotController`, so the dependency runs one way and the robot never knows about a simulator. The setup config may carry an optional `robot_model` mapping (`format`, `path`, `sha256`, `base_body`, `keyframe`, `actuators`, `sensors`, `control_dt_s`) that tells the simulator which model to spawn. `FakeSimulator` implements `run_with_robot` and records each `control` call. See [docs/simulators.md](docs/simulators.md) for the setup keys and the observation's `values` keys.
+The simulator closes the control loop. `ControlledSimulator` is an optional extension: a `Simulator` that also has `run_with_robot(trial, robot)`, which calls `robot.control(sensors, command)` once every control period (`control_dt_s`) and applies the returned actuator targets to the next period. A simulator with only `setup`, `run` and `stop` is still a valid `Simulator`, and `run(trial)` needs no robot. The `robot` is any object with `model()` and `control(sensors, command)`, the `ControllableRobot` contract of [livingproof-robot](https://github.com/Living-Proof-Labs/livingproof-robot); this package describes it with the local structural protocol `RobotController`, so the dependency runs one way and the robot never knows about a simulator. The setup config may carry an optional `robot_model` mapping (`format`, `path`, `sha256`, `base_body`, `keyframe`, `actuators`, `sensors`, `control_dt_s`) that tells the simulator which model to spawn; it is checked against livingproof-robot's robot model schema. `FakeSimulator` implements `run_with_robot` and records each `control` call. See [docs/simulators.md](docs/simulators.md) for the setup keys and the observation's `values` keys.
 
 ```python
+from livingproof_robot import FakeRobot
 from livingproof_sim import ControlledSimulator, load_sim
 
+robot = FakeRobot()
 sim = load_sim("mock")
 sim.setup(
     {
         "trial": "walk",  # trial, world and robot are required; world and robot may be None
         "world": {"id": "hallway-open", "version": "0.1.0"},
         "robot": "my-robot",
-        "robot_model": {"path": "robot.xml", "actuators": ["hip"], "control_dt_s": 0.05},
+        "robot_model": robot.model().to_config(),  # checked against livingproof-robot's model schema
     }
 )
 if isinstance(sim, ControlledSimulator):
-    observations = sim.run_with_robot({"steps": 3}, robot)  # control() called at 0.0, 0.05, 0.10 s
+    observations = sim.run_with_robot({"steps": 3}, robot)  # control() at 0.0, 0.02, 0.04 s
 sim.stop()
 ```
 

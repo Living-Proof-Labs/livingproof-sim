@@ -16,7 +16,7 @@ If a simulator you installed is missing from the list, check its entry-point nam
 my-sim = "my_package.sim:MySimulator"
 ```
 
-A simulator does not need `livingproof-robot` to be installed; see "Driving a simulator with a robot". This package registers `FakeSimulator` as `mock`.
+livingproof-sim depends on `livingproof-robot` for the robot model schema that the setup config's `robot_model` is checked against; the dependency runs one way, and a robot never depends on a simulator. This package registers `FakeSimulator` as `mock`.
 
 ## Find and describe a simulator
 
@@ -80,14 +80,17 @@ not have. Mappings and tuples are accepted like JSON objects and arrays. `load_s
 returns a packaged schema. A runner validates before it calls the simulator, and a simulator
 validates on entry.
 
-`robot_model` will reference the robot model schema defined in livingproof-robot
-([livingproof-robot#25](https://github.com/Living-Proof-Labs/livingproof-robot/issues/25)); until
-then only its type is checked.
+`robot_model` is a `$ref` to the robot model schema defined once in livingproof-robot
+(`ROBOT_MODEL_SCHEMA_ID`, `https://github.com/Living-Proof-Labs/livingproof-robot/schema/robot-model.schema.json`).
+It is resolved offline through `livingproof_robot.schema_registry()`, from the schema packaged with
+livingproof-robot, never fetched. `validate_setup` checks a config as JSON data: `media_dir` must
+be a `str` (only `FakeSimulator` turns an `os.PathLike` into a string before it validates).
 
 ### Migrating to the schema-validated contract
 
-The release that adds the schemas is a major release. A caller or simulator that worked before
-may now be refused:
+The schemas arrived in livingproof-sim 2.0.0, a major release, and 3.0.0 checks `robot_model`
+against livingproof-robot's robot model schema. A caller or simulator that worked with 1.x may
+now be refused:
 
 | Before | Now refused | Update to |
 | --- | --- | --- |
@@ -95,6 +98,9 @@ may now be refused:
 | A string world, for example `{"world": "hallway"}` | `setup config 'world': ...` | `{"id": "hallway", "version": "1"}`, `{"spec": <parsed document>, "sha256": <hex digest>}`, or `None`. |
 | Any key the schemas do not declare, for example `backend` in the setup config or `trial` in the trial | `... has unknown key 'backend'` | Drop the key, or use the declared name (the trial's name is `name`). |
 | A `media_dir` or `robot_model` of the wrong type passed to `FakeSimulator` | `ContractValidationError` with `key` set, instead of `TypeError` | Pass a path (`str` or `os.PathLike`) and a mapping. |
+| `robot_model: None` (refused since 2.0.0) | `setup config 'robot_model': None is not of type 'object'` | Leave `robot_model` out when there is no model; it is optional but never `null`. |
+| A partial `robot_model`, for example only `actuators` and `control_dt_s` (accepted by 2.0.0, refused from 3.0.0) | `setup config is missing required key 'robot_model.format'.` | Pass the whole `RobotModel.to_config()`: livingproof-robot's model schema requires all eight keys and allows no others. |
+| A `pathlib.Path` `media_dir` passed to `validate_setup` | `setup config 'media_dir': ... is not of type 'string', 'null'` | Pass `str(path)`; `validate_setup` checks JSON data. |
 
 To check a config before you call a simulator, call `validate_setup`, `validate_trial` or
 `validate_values` and read the error's `key`.
@@ -120,8 +126,9 @@ no file.
 | `steps` | The number of control periods to run, a non-negative integer. |
 | `command` | The mapping passed to `robot.control(sensors, command)` every period. |
 
-`robot_model` has the same keys as `RobotModel.to_config()` in the robot contract
-(`livingproof-robot`); a simulator reads it as plain data. When the setup config has no `robot_model`, `run_with_robot` uses the robot's own `model().to_config()`.
+`robot_model` is `RobotModel.to_config()` in the robot contract (`livingproof-robot`), and its
+schema is livingproof-robot's robot model schema: every key below is required and no other key
+is allowed. A simulator reads it as plain data. When the setup config has no `robot_model`, `run_with_robot` uses the robot's own `model().to_config()`.
 
 | `robot_model` key | Meaning |
 | --- | --- |
