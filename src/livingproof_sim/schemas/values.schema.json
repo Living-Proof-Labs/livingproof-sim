@@ -14,6 +14,9 @@
         "items": {
           "type": "number"
         }
+      },
+      "propertyNames": {
+        "type": "string"
       }
     },
     "joints": {
@@ -54,6 +57,9 @@
             ]
           }
         }
+      },
+      "propertyNames": {
+        "type": "string"
       }
     },
     "base_pose": {
@@ -124,6 +130,9 @@
       "type": "object",
       "additionalProperties": {
         "type": "number"
+      },
+      "propertyNames": {
+        "type": "string"
       }
     },
     "robot_model": {

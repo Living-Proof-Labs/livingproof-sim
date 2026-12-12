@@ -196,3 +196,33 @@ def test_the_mock_rejects_an_unknown_trial_key_in_run_and_run_with_robot():
     with pytest.raises(ContractValidationError, match="'duration_s'"):
         fake.run_with_robot({"name": "walk", "duration_s": 1.0}, _StillRobot())
     assert fake.run_trials == []
+
+
+class _Model:
+    def __init__(self, config):
+        self._config = config
+
+    def to_config(self):
+        return self._config
+
+
+class _NumberedSensorsRobot:
+    def model(self):
+        return _Model({"actuators": [], "sensors": [7], "control_dt_s": 0.02})
+
+    def control(self, sensors, command):
+        return {}
+
+
+def test_the_mock_checks_the_values_it_builds():
+    fake = FakeSimulator()
+    fake.setup({})
+    with pytest.raises(ContractValidationError) as raised:
+        fake.run_with_robot({"steps": 1}, _NumberedSensorsRobot())
+    assert raised.value.key == "sensors"
+    assert str(raised.value).startswith("observation values 'sensors': 7 is not of type")
+
+
+def test_value_names_must_be_strings():
+    with pytest.raises(ContractValidationError, match="'joints'"):
+        validate_values({"joints": {3: {"position": 0.0, "velocity": 0.0}}})
