@@ -146,3 +146,23 @@ def test_a_bad_name_is_refused_before_its_decimal_nan_is_compared(value):
 
 def test_a_finite_decimal_is_valid():
     validate_targets({"hip": Decimal("0.5"), "knee": Decimal("-1E+300")}, MODEL)
+
+
+@pytest.mark.parametrize(
+    "value", [complex("nan"), complex(1, 2), complex(0, 0)], ids=["complex-nan", "1+2j", "0j"]
+)
+def test_a_complex_target_is_refused_and_named(value):
+    # Comparing a complex with the schema's bounds raises TypeError, so livingproof-robot's
+    # check (4.0.0 and later refuses complex values) has to run first.
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"hip": 0.5, "knee": value}, MODEL)
+    assert raised.value.key == "knee"
+    assert raised.value.unknown is False
+
+
+@pytest.mark.parametrize("value", ["1E+400", "-1E+400"])
+def test_a_decimal_too_large_for_a_float_is_refused_and_named(value):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"hip": 0.5, "knee": Decimal(value)}, MODEL)
+    assert raised.value.key == "knee"
+    assert raised.value.unknown is False

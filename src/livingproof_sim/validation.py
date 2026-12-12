@@ -111,9 +111,9 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
         # this module's schema pass below: that pass compares every value with the schema's
         # bounds, and comparing a Decimal NaN or sNaN raises a raw decimal.InvalidOperation.
         _raise_for_names(_targets_validator().iter_errors(dict.fromkeys(targets, 0)), targets)
-        # livingproof-robot refuses NaN, infinity (float or Decimal) and an int too large for a
-        # float (10**400) without printing its digits, one name at a time so the key is the
-        # actuator name whatever robot's own key looks like.
+        # livingproof-robot refuses NaN, infinity (float or Decimal), a complex value and a number
+        # too large for a float (10**400, Decimal 1E+400) without printing its digits, one name at
+        # a time so the key is the actuator name whatever robot's own key looks like.
         for name, value in sorted(targets.items(), key=lambda item: str(item[0])):
             try:
                 _robot_validate_targets({name: value})
