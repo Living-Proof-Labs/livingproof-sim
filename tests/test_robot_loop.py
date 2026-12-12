@@ -396,7 +396,7 @@ def test_readme_documents_the_robot_loop():
 
 
 def test_the_simulator_imports_only_the_robot_schema_registry():
-    """livingproof-sim depends on livingproof-robot only for the robot model schema (#30)."""
+    """livingproof-sim uses livingproof-robot only for its schemas and their registry (#30)."""
     imported = set()
     for path in (ROOT / "src" / "livingproof_sim").glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -408,4 +408,7 @@ def test_the_simulator_imports_only_the_robot_schema_registry():
                 "livingproof_robot"
             ):
                 imported |= {(path.name, node.module, alias.name) for alias in node.names}
-    assert imported == {("validation.py", "livingproof_robot", "schema_registry")}
+    assert imported == {
+        ("validation.py", "livingproof_robot", "CONTROL_TARGETS_SCHEMA_ID"),
+        ("validation.py", "livingproof_robot", "schema_registry"),
+    }

@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+"""validate_targets: control targets checked against livingproof-robot's schema and the model."""
+
+import pytest
+
+import livingproof_sim
+from livingproof_sim import ContractValidationError, validate_targets
+
+MODEL = {"actuators": ["hip", "knee"], "sensors": [], "control_dt_s": 0.02}
+
+
+def test_targets_for_the_models_actuators_are_valid():
+    validate_targets({"hip": 0.5, "knee": -1}, MODEL)
+    validate_targets({"hip": 0.5}, MODEL)
+    validate_targets({}, MODEL)
+    validate_targets({"hip": 1}, {"actuators": ("hip",)})
+
+
+def test_it_is_part_of_the_public_api():
+    assert "validate_targets" in livingproof_sim.__all__
+
+
+@pytest.mark.parametrize(
+    ("targets", "key", "text"),
+    [
+        ({"hip": "high"}, "hip", "is not of type 'number'"),
+        ({"hip": None}, "hip", "is not of type 'number'"),
+        ({"hip": True}, "hip", "is not of type 'number'"),
+        ({"hip": [0.1]}, "hip", "is not of type 'number'"),
+        ({"hip": float("nan")}, "hip", "is not a finite number"),
+        ({"hip": float("inf")}, "hip", "is not a finite number"),
+        ({"knee": float("-inf")}, "knee", "is not a finite number"),
+        ({"": 1.0}, "", "control targets name ''"),
+        (["hip"], None, "is not of type 'object'"),
+        (None, None, "is not of type 'object'"),
+    ],
+)
+def test_a_target_the_robot_schema_or_finiteness_refuses_names_its_key(targets, key, text):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets(targets, MODEL)
+    assert raised.value.key == key
+    assert raised.value.unknown is False
+    assert text in str(raised.value)
+    assert isinstance(raised.value, ValueError)
+
+
+def test_a_non_string_name_is_refused():
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({3: 1.0}, MODEL)
+    assert raised.value.key == "3"
+
+
+def test_an_actuator_the_model_does_not_have_is_named_and_marked_unknown():
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"hip": 0.1, "wing": 1.0, "tail": 2.0}, MODEL)
+    assert raised.value.key == "tail"
+    assert raised.value.unknown is True
+    assert str(raised.value) == (
+        "control targets have unknown actuator 'tail', 'wing'; the model's actuators: hip, knee."
+    )
+
+
+def test_a_bad_value_is_reported_before_an_unknown_name():
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"wing": 1.0, "hip": "x"}, MODEL)
+    assert raised.value.key == "hip"
+
+
+@pytest.mark.parametrize(
+    ("model", "text"),
+    [
+        ({}, "robot_model has no 'actuators' list"),
+        ({"actuators": []}, "robot_model 'actuators' is empty"),
+        ({"actuators": ()}, "robot_model 'actuators' is empty"),
+        ({"actuators": "hip"}, "must be a list of actuator names, got 'hip'"),
+        ({"actuators": [1]}, "must be a list of actuator names, got [1]"),
+        (None, "robot_model must be a mapping with an 'actuators' list, got NoneType"),
+        (["hip"], "robot_model must be a mapping with an 'actuators' list, got list"),
+    ],
+)
+@pytest.mark.parametrize("targets", [{"hip": 1.0}, {}])
+def test_a_model_without_actuator_names_is_refused_first_and_says_why(model, text, targets):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets(targets, model)
+    assert raised.value.key == "robot_model.actuators"
+    assert raised.value.unknown is False
+    assert text in str(raised.value)
+
+
+@pytest.mark.parametrize("value", [10**400, -(10**400)], ids=["10**400", "-10**400"])
+def test_an_integer_too_large_for_a_float_names_its_actuator(value):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"knee": value}, MODEL)
+    assert raised.value.key == "knee"
+    assert raised.value.unknown is False
+    assert "too large to apply as a float" in str(raised.value)
+
+
+def test_a_large_integer_that_fits_a_float_is_valid():
+    validate_targets({"hip": 10**300}, MODEL)
+
+
+def test_the_targets_schema_is_the_one_livingproof_robot_ships():
+    from livingproof_robot import CONTROL_TARGETS_SCHEMA_ID, schema_registry
+
+    assert schema_registry()[CONTROL_TARGETS_SCHEMA_ID].contents["additionalProperties"] == {
+        "type": "number"
+    }

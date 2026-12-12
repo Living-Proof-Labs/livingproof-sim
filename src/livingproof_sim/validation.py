@@ -8,13 +8,14 @@ instead of being silently ignored.
 """
 
 import json
+import math
 from collections.abc import Mapping
 from functools import cache
 from importlib.resources import files
 from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError, validators
-from livingproof_robot import schema_registry
+from livingproof_robot import CONTROL_TARGETS_SCHEMA_ID, schema_registry
 
 SETUP_SCHEMA_FILE = "setup.schema.json"
 """File name of the setup config schema in the package's ``schemas`` directory."""
@@ -85,6 +86,91 @@ def validate_values(values: Any) -> None:
     Raises :class:`ContractValidationError` (a ``ValueError``) naming the bad key.
     """
     _validate(values, VALUES_SCHEMA_FILE, "observation values")
+
+
+def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
+    """Check the actuator targets a robot returned from `control()` before applying them.
+
+    `targets` maps actuator name to a number. It is checked against livingproof-robot's
+    control-targets schema (resolved offline, like `robot_model`), must hold only finite numbers
+    (the schema's `number` also lets `nan` and `inf` through, which no simulator can apply), and
+    every name must be one of `robot_model["actuators"]`, the setup config's `robot_model`. An
+    empty mapping is valid and keeps the previous targets.
+
+    The model is checked first: a `robot_model` without a non-empty list of actuator names
+    raises with `key` `robot_model.actuators`, even for empty targets.
+
+    Raises :class:`ContractValidationError` (a `ValueError`) whose `key` is the bad actuator
+    name (`unknown` is true for a name the model does not have), or `robot_model.actuators`
+    when the model has no usable actuator list.
+    """
+    _check_actuators(robot_model)
+    actuators = robot_model["actuators"]
+    errors = sorted(
+        _targets_validator().iter_errors(targets),
+        key=lambda error: [str(part) for part in error.absolute_path],
+    )
+    if errors:
+        error = errors[0]
+        if not error.absolute_path and error.instance is not targets:
+            # A name the propertyNames rule refused: the error's instance is the name itself.
+            raise ContractValidationError(
+                f"control targets name {error.instance!r}: {error.message}", key=str(error.instance)
+            )
+        raise _describe(error, "control targets")
+    for name, value in targets.items():
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            # An int beyond the float range (about 1.8e308) passes the schema's "number" but
+            # cannot be applied; don't put its digits in the message.
+            raise ContractValidationError(
+                f"control targets {name!r}: an integer of {value.bit_length()} bits is too large "
+                "to apply as a float",
+                key=name,
+            ) from None
+        if not finite:
+            raise ContractValidationError(
+                f"control targets {name!r}: {value!r} is not a finite number", key=name
+            )
+    unknown = sorted(set(targets) - set(actuators))
+    if unknown:
+        raise ContractValidationError(
+            f"control targets have unknown actuator {', '.join(map(repr, unknown))}; "
+            f"the model's actuators: {', '.join(sorted(actuators))}.",
+            key=unknown[0],
+            unknown=True,
+        )
+
+
+def _check_actuators(robot_model: Any) -> None:
+    if not isinstance(robot_model, Mapping):
+        raise ContractValidationError(
+            f"robot_model must be a mapping with an 'actuators' list, got "
+            f"{type(robot_model).__name__}.",
+            key="robot_model.actuators",
+        )
+    if "actuators" not in robot_model:
+        raise ContractValidationError(
+            "robot_model has no 'actuators' list, so no target can be checked against it.",
+            key="robot_model.actuators",
+        )
+    actuators = robot_model["actuators"]
+    if not isinstance(actuators, (list, tuple)) or not all(isinstance(a, str) for a in actuators):
+        raise ContractValidationError(
+            f"robot_model 'actuators' must be a list of actuator names, got {actuators!r}.",
+            key="robot_model.actuators",
+        )
+    if not actuators:
+        raise ContractValidationError(
+            "robot_model 'actuators' is empty; a robot model names at least one actuator.",
+            key="robot_model.actuators",
+        )
+
+
+@cache
+def _targets_validator() -> Any:
+    return _Validator({"$ref": CONTROL_TARGETS_SCHEMA_ID}, registry=schema_registry())
 
 
 @cache

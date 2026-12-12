@@ -55,7 +55,8 @@ The runner loads the robot, hands it to the simulator and reads the observations
   simulator.
 - `sensors` is the latest observation's `values` (see below). `command` is the trial's
   `command` mapping, empty if absent.
-- `control` returns a mapping from actuator name to a number. An empty mapping keeps the
+- `control` returns a mapping from actuator name to a number. A simulator checks it with
+  `validate_targets(targets, robot_model)` (see "Checking control targets") before it applies it. An empty mapping keeps the
   previous targets (initially none, which the model reads as its own nominal pose).
 - The trial may set `steps`, the number of control periods to run.
 - `run_with_robot` before `setup` or after `stop` raises `RuntimeError`.
@@ -70,6 +71,7 @@ schemas, not these tables, are the source of truth:
 | [`setup.schema.json`](https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/setup.schema.json) | the `setup(config)` mapping | `validate_setup(config)` |
 | [`trial.schema.json`](https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/trial.schema.json) | the `run(trial)` and `run_with_robot(trial, robot)` mapping | `validate_trial(trial)` |
 | [`values.schema.json`](https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/values.schema.json) | one observation's `values` | `validate_values(values)` |
+| livingproof-robot's control-targets schema | the targets `robot.control()` returns | `validate_targets(targets, robot_model)` |
 
 The setup config requires `trial`, `world` and `robot`; every other key is optional. Unknown keys
 are rejected (`additionalProperties: false`), so a typo
@@ -85,6 +87,28 @@ validates on entry.
 It is resolved offline through `livingproof_robot.schema_registry()`, from the schema packaged with
 livingproof-robot, never fetched. `validate_setup` checks a config as JSON data: `media_dir` must
 be a `str` (only `FakeSimulator` turns an `os.PathLike` into a string before it validates).
+
+### Checking control targets
+
+`validate_targets(targets, robot_model)` is for a simulator that applies what `robot.control()`
+returns. `robot_model` is the setup config's `robot_model` (only its `actuators` list is read).
+It checks, in this order, that:
+
+0. `robot_model` is a mapping with a non-empty list of actuator names. Otherwise it raises with
+   `key` `"robot_model.actuators"` and a message saying what is wrong (not a mapping, no
+   `actuators`, not a list of names, or empty), even when `targets` is empty.
+1. `targets` is a mapping from a non-empty string name to a number, by livingproof-robot's
+   control-targets schema, resolved offline from the installed livingproof-robot. A boolean or
+   a string is not a number.
+2. every number is finite and fits a float: the schema's `number` also admits `nan`, `inf` and
+   integers beyond the float range (such as `10**400`), which no simulator can apply, so this
+   package refuses them.
+3. every name is one of the model's actuators.
+
+An empty mapping is valid (it keeps the previous targets). Failure raises
+`ContractValidationError`, a `ValueError`, whose `key` is the bad actuator name and whose `unknown`
+is true for a name the model does not have. The check needs livingproof-robot 2.0.0 or later, the first
+release that ships the control-targets schema.
 
 ### Migrating to the schema-validated contract
 
@@ -103,7 +127,8 @@ now be refused:
 | A `pathlib.Path` `media_dir` passed to `validate_setup` | `setup config 'media_dir': ... is not of type 'string', 'null'` | Pass `str(path)`; `validate_setup` checks JSON data. |
 
 To check a config before you call a simulator, call `validate_setup`, `validate_trial` or
-`validate_values` and read the error's `key`.
+`validate_values`, and in a simulator check `robot.control()` output with `validate_targets`;
+read the error's `key`.
 
 ### Setup config
 
