@@ -84,6 +84,21 @@ validates on entry.
 ([livingproof-robot#25](https://github.com/Living-Proof-Labs/livingproof-robot/issues/25)); until
 then only its type is checked.
 
+### Migrating to the schema-validated contract
+
+The release that adds the schemas is a major release. A caller or simulator that worked before
+may now be refused:
+
+| Before | Now refused | Update to |
+| --- | --- | --- |
+| `setup({})` or a config without `trial`, `world` or `robot` | `setup config is missing required key 'trial'.` | Always pass `trial` (the trial name), `world` and `robot`; `world` and `robot` may be `None`. |
+| A string world, for example `{"world": "hallway"}` | `setup config 'world': ...` | `{"id": "hallway", "version": "1"}`, `{"spec": <parsed document>, "sha256": <hex digest>}`, or `None`. |
+| Any key the schemas do not declare, for example `backend` in the setup config or `trial` in the trial | `... has unknown key 'backend'` | Drop the key, or use the declared name (the trial's name is `name`). |
+| A `media_dir` or `robot_model` of the wrong type passed to `FakeSimulator` | `ContractValidationError` with `key` set, instead of `TypeError` | Pass a path (`str` or `os.PathLike`) and a mapping. |
+
+To check a config before you call a simulator, call `validate_setup`, `validate_trial` or
+`validate_values` and read the error's `key`.
+
 ### Setup config
 
 `setup(config)` receives a mapping. The contract only documents and passes these keys; it opens
@@ -219,7 +234,8 @@ unknown key raises `ContractValidationError` before anything is recorded.
 When the setup config has a `media_dir`, each `run` and `run_with_robot` first writes
 `mock-media.txt` (`MOCK_MEDIA_FILE` in `livingproof_sim.contract`) into it: one line of plain
 text naming the trial. It is not a video and the mock lists no `media`, so a runner records
-nothing from it. `setup` raises `TypeError` if `media_dir` is not a path and `ValueError` if it
+nothing from it. `setup` accepts a `str` or `os.PathLike` `media_dir` (recorded as a string) and
+raises `ContractValidationError` with `key` `"media_dir"` if it is not a path or
 is not an existing directory. Without `media_dir` the mock writes nothing.
 
 `FakeSimulator` is a `ControlledSimulator`. `run_with_robot` returns the initial observation
@@ -231,8 +247,9 @@ the order and timing. Its `values` have `sensors` (`[0.0]` for each sensor in th
 (each actuator at its last target, velocity `0.0`), a base pose at the origin, no contacts, the
 last `actuator_targets` and the `robot_model` in use, so a reader of a run can see the model
 arrived. `control_dt_s` comes from the setup config's `robot_model`, else the robot's own model,
-else `0.02`. `setup` raises `ValueError` if `control_dt_s` is not a positive number and
-`TypeError` if `robot_model` is not a mapping; `run_with_robot` raises `TypeError` for a robot
+else `0.02`. `setup` validates the config first, so a `robot_model` that is not a mapping raises
+`ContractValidationError` with `key` `"robot_model"`; it then raises `ValueError` if
+`control_dt_s` is not a positive number; `run_with_robot` raises `TypeError` for a robot
 without `model` and `control` or for non-numeric targets. It always runs every planned period
 unless `control` raises; a `StopRequested` from `control` propagates unchanged, the stopped call
 is the last entry in `control_calls`, and no observation is returned.

@@ -183,7 +183,7 @@
         "sha256": {
           "description": "SHA-256 of the finished file, lowercase hex.",
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{64}$(?!\\n)"
         },
         "bytes": {
           "description": "File size in bytes.",

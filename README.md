@@ -35,7 +35,14 @@ The simulator closes the control loop. `ControlledSimulator` is an optional exte
 from livingproof_sim import ControlledSimulator, load_sim
 
 sim = load_sim("mock")
-sim.setup({"robot_model": {"path": "robot.xml", "actuators": ["hip"], "control_dt_s": 0.05}})
+sim.setup(
+    {
+        "trial": "walk",  # trial, world and robot are required; world and robot may be None
+        "world": {"id": "hallway-open", "version": "0.1.0"},
+        "robot": "my-robot",
+        "robot_model": {"path": "robot.xml", "actuators": ["hip"], "control_dt_s": 0.05},
+    }
+)
 if isinstance(sim, ControlledSimulator):
     observations = sim.run_with_robot({"steps": 3}, robot)  # control() called at 0.0, 0.05, 0.10 s
 sim.stop()

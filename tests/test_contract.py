@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import pytest
 
-from livingproof_sim import FakeSimulator, SimulationObservation, Simulator
+from livingproof_sim import ContractValidationError, FakeSimulator, SimulationObservation, Simulator
 from livingproof_sim.contract import MOCK_MEDIA_FILE
 
 # The required setup keys: trial and world, and robot (null for an open-loop run).
@@ -118,13 +118,18 @@ def test_a_later_setup_without_media_dir_writes_no_media(tmp_path):
 
 @pytest.mark.parametrize(
     ("media_dir", "error"),
-    [("missing", ValueError), ("file.txt", ValueError), (7, TypeError)],
+    [
+        ("missing", ContractValidationError),
+        ("file.txt", ContractValidationError),
+        (7, ContractValidationError),
+    ],
 )
 def test_setup_rejects_a_media_dir_that_is_not_an_existing_directory(tmp_path, media_dir, error):
     (tmp_path / "file.txt").write_text("x", encoding="utf-8")
     if isinstance(media_dir, str):
         media_dir = str(tmp_path / media_dir)
     fake = FakeSimulator()
-    with pytest.raises(error, match="media_dir"):
+    with pytest.raises(error, match="media_dir") as raised:
         fake.setup({**BASE, "media_dir": media_dir})
+    assert raised.value.key == "media_dir"
     assert fake.setup_configs == []

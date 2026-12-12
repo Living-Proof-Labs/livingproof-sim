@@ -8,6 +8,7 @@ import pytest
 
 import livingproof_sim
 from livingproof_sim import (
+    ContractValidationError,
     ControlledSimulator,
     FakeSimulator,
     RobotController,
@@ -339,7 +340,7 @@ def test_a_bad_control_dt_from_the_robots_own_model_is_rejected():
 
 
 def test_setup_rejects_a_non_mapping_robot_model():
-    with pytest.raises(TypeError, match="robot_model"):
+    with pytest.raises(ContractValidationError, match="robot_model"):
         FakeSimulator().setup({**BASE, "robot_model": ["not", "a", "mapping"]})
 
 

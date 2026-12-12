@@ -271,3 +271,41 @@ def test_the_mock_rejects_a_string_world_and_a_setup_without_required_keys():
     with pytest.raises(ContractValidationError, match="missing required key 'trial'"):
         fake.setup({})
     assert fake.setup_configs == []
+
+
+@pytest.mark.parametrize(
+    ("document", "validate"),
+    [
+        ({**BASE, "world": {"spec": {}, "sha256": DIGEST + "\n"}}, validate_setup),
+        ({"media": [{**MEDIA, "sha256": DIGEST + "\n"}]}, validate_values),
+    ],
+)
+def test_a_digest_with_a_trailing_newline_is_rejected(document, validate):
+    with pytest.raises(ContractValidationError) as raised:
+        validate(document)
+    assert raised.value.key.endswith("sha256")
+
+
+@pytest.mark.parametrize(
+    ("config", "key"),
+    [
+        ({**BASE, "media_dir": 123}, "media_dir"),
+        ({**BASE, "robot_model": "x"}, "robot_model"),
+        ({**BASE, "robot_model": None}, "robot_model"),
+        ("x", None),
+    ],
+)
+def test_the_mock_validates_the_setup_before_reading_any_key(config, key):
+    fake = FakeSimulator()
+    with pytest.raises(ContractValidationError) as raised:
+        fake.setup(config)
+    assert raised.value.key == key
+    assert fake.setup_configs == []
+
+
+def test_the_mock_accepts_a_path_media_dir_and_records_it_as_a_string(tmp_path):
+    fake = FakeSimulator()
+    fake.setup({**BASE, "media_dir": tmp_path})
+    assert fake.setup_configs == [{**BASE, "media_dir": str(tmp_path)}]
+    fake.run({"name": "walk"})
+    assert [p.name for p in tmp_path.iterdir()] == ["mock-media.txt"]

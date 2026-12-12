@@ -9,7 +9,12 @@ from numbers import Real
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from livingproof_sim.validation import validate_setup, validate_trial, validate_values
+from livingproof_sim.validation import (
+    ContractValidationError,
+    validate_setup,
+    validate_trial,
+    validate_values,
+)
 
 DEFAULT_CONTROL_DT_S = 0.02
 """Control period the mock uses when no ``robot_model.control_dt_s`` is given."""
@@ -117,11 +122,13 @@ class FakeSimulator:
         self._media_dir: Path | None = None
 
     def setup(self, config: dict[str, Any]) -> None:
+        if isinstance(config, Mapping) and isinstance(config.get("media_dir"), os.PathLike):
+            config = {**config, "media_dir": os.fspath(config["media_dir"])}
+        validate_setup(config)
         robot_model = config.get("robot_model")
         if robot_model is not None:
             _control_dt(robot_model)
         media_dir = _media_dir(config.get("media_dir"))
-        validate_setup(config)
         self.setup_configs.append(dict(config))
         self._world = config.get("world")
         self._robot_model = dict(robot_model) if robot_model is not None else None
@@ -202,14 +209,14 @@ class FakeSimulator:
             (self._media_dir / MOCK_MEDIA_FILE).write_text(text, encoding="utf-8")
 
 
-def _media_dir(raw: Any) -> Path | None:
+def _media_dir(raw: str | None) -> Path | None:
     if raw is None:
         return None
-    if not isinstance(raw, (str, os.PathLike)):
-        raise TypeError("setup config 'media_dir' must be a path.")
     path = Path(raw)
     if not path.is_dir():
-        raise ValueError(f"setup config 'media_dir' is not an existing directory: {path}")
+        raise ContractValidationError(
+            f"setup config 'media_dir' is not an existing directory: {path}", key="media_dir"
+        )
     return path
 
 
