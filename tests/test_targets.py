@@ -114,3 +114,12 @@ def test_an_integer_too_large_for_a_float_names_its_actuator(value):
 
 def test_a_large_integer_that_fits_a_float_is_valid():
     validate_targets({"hip": 10**300}, MODEL)
+
+
+@pytest.mark.parametrize("value", [10**400, -(10**400)], ids=["10**400", "-10**400"])
+def test_an_integer_too_large_for_a_float_gets_a_short_message(value):
+    # 10**400 has 401 digits; the message must not carry them.
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"knee": value}, MODEL)
+    assert raised.value.key == "knee"
+    assert len(str(raised.value)) < 120

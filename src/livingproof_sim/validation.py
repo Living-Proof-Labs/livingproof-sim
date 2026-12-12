@@ -8,14 +8,14 @@ instead of being silently ignored.
 """
 
 import json
-import math
 from collections.abc import Mapping
 from functools import cache
 from importlib.resources import files
 from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError, validators
-from livingproof_robot import CONTROL_TARGETS_SCHEMA_ID, schema_registry
+from livingproof_robot import CONTROL_TARGETS_SCHEMA_ID, RobotSchemaError, schema_registry
+from livingproof_robot import validate_targets as _robot_validate_targets
 
 SETUP_SCHEMA_FILE = "setup.schema.json"
 """File name of the setup config schema in the package's ``schemas`` directory."""
@@ -92,8 +92,8 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
     """Check the actuator targets a robot returned from `control()` before applying them.
 
     `targets` maps actuator name to a number. It is checked against livingproof-robot's
-    control-targets schema (resolved offline, like `robot_model`), must hold only finite numbers
-    (the schema's `number` also lets `nan` and `inf` through, which no simulator can apply), and
+    control-targets schema (resolved offline, like `robot_model`), each value must pass
+    livingproof-robot's `validate_targets` (a finite number a float can hold), and
     every name must be one of `robot_model["actuators"]`, the setup config's `robot_model`. An
     empty mapping is valid and keeps the previous targets.
 
@@ -110,29 +110,24 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
         _targets_validator().iter_errors(targets),
         key=lambda error: [str(part) for part in error.absolute_path],
     )
-    if errors:
+    if errors and not errors[0].absolute_path:
         error = errors[0]
-        if not error.absolute_path and error.instance is not targets:
+        if error.instance is not targets:
             # A name the propertyNames rule refused: the error's instance is the name itself.
             raise ContractValidationError(
                 f"control targets name {error.instance!r}: {error.message}", key=str(error.instance)
             )
         raise _describe(error, "control targets")
-    for name, value in targets.items():
+    # Each value goes through livingproof-robot's validate_targets, which refuses NaN, infinity
+    # and an int too large for a float (10**400) without printing its digits, one name at a
+    # time so the key is the actuator name whatever robot's own key looks like.
+    for name, value in sorted(targets.items(), key=lambda item: str(item[0])):
         try:
-            finite = math.isfinite(value)
-        except OverflowError:
-            # An int beyond the float range (about 1.8e308) passes the schema's "number" but
-            # cannot be applied; don't put its digits in the message.
-            raise ContractValidationError(
-                f"control targets {name!r}: an integer of {value.bit_length()} bits is too large "
-                "to apply as a float",
-                key=name,
-            ) from None
-        if not finite:
-            raise ContractValidationError(
-                f"control targets {name!r}: {value!r} is not a finite number", key=name
-            )
+            _robot_validate_targets({name: value})
+        except RobotSchemaError as error:
+            raise ContractValidationError(str(error), key=str(name)) from None
+    if errors:
+        raise _describe(errors[0], "control targets")
     unknown = sorted(set(targets) - set(actuators))
     if unknown:
         raise ContractValidationError(
