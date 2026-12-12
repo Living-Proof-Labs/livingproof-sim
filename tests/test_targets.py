@@ -87,7 +87,7 @@ def test_a_model_without_actuator_names_is_refused_first_and_says_why(model, tex
     assert text in str(raised.value)
 
 
-@pytest.mark.parametrize("value", [10**400, -(10**400)])
+@pytest.mark.parametrize("value", [10**400, -(10**400)], ids=["10**400", "-10**400"])
 def test_an_integer_too_large_for_a_float_names_its_actuator(value):
     with pytest.raises(ContractValidationError) as raised:
         validate_targets({"knee": value}, MODEL)
