@@ -410,5 +410,7 @@ def test_the_simulator_imports_only_the_robot_schema_registry():
                 imported |= {(path.name, node.module, alias.name) for alias in node.names}
     assert imported == {
         ("validation.py", "livingproof_robot", "CONTROL_TARGETS_SCHEMA_ID"),
+        ("validation.py", "livingproof_robot", "RobotSchemaError"),
         ("validation.py", "livingproof_robot", "schema_registry"),
+        ("validation.py", "livingproof_robot", "validate_targets"),
     }
