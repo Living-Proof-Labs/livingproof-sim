@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """validate_targets: control targets checked against livingproof-robot's schema and the model."""
 
+from decimal import Decimal
+
 import pytest
 
 import livingproof_sim
@@ -123,3 +125,24 @@ def test_an_integer_too_large_for_a_float_gets_a_short_message(value):
         validate_targets({"knee": value}, MODEL)
     assert raised.value.key == "knee"
     assert len(str(raised.value)) < 120
+
+
+@pytest.mark.parametrize("value", ["NaN", "sNaN", "Infinity", "-Infinity"])
+def test_a_decimal_that_is_not_finite_is_refused_and_named(value):
+    # Comparing a Decimal NaN or sNaN with the schema's bounds raises decimal.InvalidOperation,
+    # so livingproof-robot's finiteness check (3.0.0 and later) has to run first.
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"hip": 0.5, "knee": Decimal(value)}, MODEL)
+    assert raised.value.key == "knee"
+    assert raised.value.unknown is False
+
+
+@pytest.mark.parametrize("value", ["NaN", "sNaN"])
+def test_a_bad_name_is_refused_before_its_decimal_nan_is_compared(value):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_targets({"": Decimal(value)}, MODEL)
+    assert raised.value.key == ""
+
+
+def test_a_finite_decimal_is_valid():
+    validate_targets({"hip": Decimal("0.5"), "knee": Decimal("-1E+300")}, MODEL)
