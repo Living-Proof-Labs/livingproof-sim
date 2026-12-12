@@ -2,13 +2,25 @@
 """Simulation backend contract and deterministic test double."""
 
 import copy
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from numbers import Real
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+from livingproof_sim.validation import (
+    ContractValidationError,
+    validate_setup,
+    validate_trial,
+    validate_values,
+)
 
 DEFAULT_CONTROL_DT_S = 0.02
 """Control period the mock uses when no ``robot_model.control_dt_s`` is given."""
+
+MOCK_MEDIA_FILE = "mock-media.txt"
+"""Name of the plain-text file the mock writes into the setup config's ``media_dir``."""
 
 DEFAULT_LOOP_STEPS = 3
 """Control periods the mock runs in ``run_with_robot`` when the trial has no ``steps``."""
@@ -86,6 +98,13 @@ class FakeSimulator:
     observations, step 0 reports the ``world`` value passed to :meth:`setup` (or ``None``),
     so a reader of a run can see which world the runner asked the simulator to set up.
 
+    :meth:`setup` checks the config with :func:`validate_setup` and each run checks the trial
+    with :func:`validate_trial`, so an unknown key raises ``ContractValidationError``.
+
+    When the setup config has a ``media_dir``, each run writes :data:`MOCK_MEDIA_FILE`, a small
+    plain-text file naming the trial, into it. It is not a video, so a runner that records only
+    ``video/*`` media records nothing from the mock.
+
     :meth:`run_with_robot` closes the loop: it calls the robot's ``control`` once per control
     period (``robot_model.control_dt_s`` from the setup config, else the robot's own model,
     else ``0.02``) and records each call in ``control_calls``.
@@ -100,24 +119,32 @@ class FakeSimulator:
         self.stopped: bool = False
         self._is_setup: bool = False
         self._robot_model: dict[str, Any] | None = None
+        self._media_dir: Path | None = None
 
     def setup(self, config: dict[str, Any]) -> None:
+        if isinstance(config, Mapping) and isinstance(config.get("media_dir"), os.PathLike):
+            config = {**config, "media_dir": os.fspath(config["media_dir"])}
+        validate_setup(config)
         robot_model = config.get("robot_model")
         if robot_model is not None:
             _control_dt(robot_model)
+        media_dir = _media_dir(config.get("media_dir"))
         self.setup_configs.append(dict(config))
         self._world = config.get("world")
         self._robot_model = dict(robot_model) if robot_model is not None else None
+        self._media_dir = media_dir
         self._is_setup = True
         self.stopped = False
 
     def run(self, trial: dict[str, Any]) -> list[SimulationObservation]:
         if not self._is_setup:
             raise RuntimeError("Simulator.setup() must be called before run().")
+        validate_trial(trial)
         self.run_trials.append(dict(trial))
+        self._write_media(trial)
         if self._custom is not None:
             return list(self._custom)
-        return [
+        observations = [
             SimulationObservation(
                 step=0,
                 time_s=0.0,
@@ -125,6 +152,9 @@ class FakeSimulator:
             ),
             SimulationObservation(step=1, time_s=0.02, values={"status": "done"}),
         ]
+        for observation in observations:
+            validate_values(observation.values)
+        return observations
 
     def run_with_robot(
         self, trial: dict[str, Any], robot: RobotController
@@ -139,11 +169,13 @@ class FakeSimulator:
         command = trial.get("command") or {}
         if not isinstance(command, Mapping):
             raise TypeError("trial 'command' must be a mapping.")
+        validate_trial(trial)
         model = self._robot_model
         if model is None:
             model = dict(robot.model().to_config())
         control_dt_s = _control_dt(model)
         self.run_trials.append(dict(trial))
+        self._write_media(trial)
         targets: dict[str, float] = {}
         observations = [_observe(0, 0.0, model, targets)]
         for tick in range(1, steps + 1):
@@ -171,25 +203,39 @@ class FakeSimulator:
         self.stopped = True
         self._is_setup = False
 
+    def _write_media(self, trial: Mapping[str, Any]) -> None:
+        if self._media_dir is not None:
+            text = f"mock simulator media for trial {trial.get('name')!r}\n"
+            (self._media_dir / MOCK_MEDIA_FILE).write_text(text, encoding="utf-8")
+
+
+def _media_dir(raw: str | None) -> Path | None:
+    if raw is None:
+        return None
+    path = Path(raw)
+    if not path.is_dir():
+        raise ContractValidationError(
+            f"setup config 'media_dir' is not an existing directory: {path}", key="media_dir"
+        )
+    return path
+
 
 def _observe(
     step: int, time_s: float, model: Mapping[str, Any], targets: dict[str, float]
 ) -> SimulationObservation:
-    return SimulationObservation(
-        step=step,
-        time_s=time_s,
-        values={
-            "sensors": {name: [0.0] for name in model.get("sensors") or ()},
-            "joints": {
-                name: {"position": float(targets.get(name, 0.0)), "velocity": 0.0}
-                for name in model.get("actuators") or ()
-            },
-            "base_pose": {"position": [0.0, 0.0, 0.0], "quaternion": [1.0, 0.0, 0.0, 0.0]},
-            "contacts": [],
-            "actuator_targets": dict(targets),
-            "robot_model": dict(model),
+    values = {
+        "sensors": {name: [0.0] for name in model.get("sensors") or ()},
+        "joints": {
+            name: {"position": float(targets.get(name, 0.0)), "velocity": 0.0}
+            for name in model.get("actuators") or ()
         },
-    )
+        "base_pose": {"position": [0.0, 0.0, 0.0], "quaternion": [1.0, 0.0, 0.0, 0.0]},
+        "contacts": [],
+        "actuator_targets": dict(targets),
+        "robot_model": dict(model),
+    }
+    validate_values(values)
+    return SimulationObservation(step=step, time_s=time_s, values=values)
 
 
 def _control_dt(robot_model: Any) -> float:

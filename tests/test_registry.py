@@ -18,6 +18,10 @@ from livingproof_sim import (
     load_sim,
 )
 
+# The required setup keys: trial and world, and robot (null for an open-loop run).
+BASE = {"trial": "t1", "world": None, "robot": None}
+
+
 FAKE = "livingproof_sim.contract:FakeSimulator"
 OTHER = "other_provider.factory:build"
 
@@ -72,8 +76,8 @@ def test_load_sim_returns_a_fresh_instance():
     assert isinstance(first, FakeSimulator)
     assert isinstance(first, Simulator)
     assert first is not second
-    first.setup({"world": "hallway"})
-    assert first.setup_configs == [{"world": "hallway"}]
+    first.setup(BASE)
+    assert first.setup_configs == [BASE]
     assert second.setup_configs == []
 
 
