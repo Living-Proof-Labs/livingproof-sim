@@ -106,26 +106,24 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
     """
     _check_actuators(robot_model)
     actuators = robot_model["actuators"]
+    if isinstance(targets, Mapping):
+        # Names first, then each value through livingproof-robot's validate_targets, both before
+        # this module's schema pass below: that pass compares every value with the schema's
+        # bounds, and comparing a Decimal NaN or sNaN raises a raw decimal.InvalidOperation.
+        _raise_for_names(_targets_validator().iter_errors(dict.fromkeys(targets, 0)), targets)
+        # livingproof-robot refuses NaN, infinity (float or Decimal), a complex value and a number
+        # too large for a float (10**400, Decimal 1E+400) without printing its digits, one name at
+        # a time so the key is the actuator name whatever robot's own key looks like.
+        for name, value in sorted(targets.items(), key=lambda item: str(item[0])):
+            try:
+                _robot_validate_targets({name: value})
+            except RobotSchemaError as error:
+                raise ContractValidationError(str(error), key=str(name)) from None
     errors = sorted(
         _targets_validator().iter_errors(targets),
         key=lambda error: [str(part) for part in error.absolute_path],
     )
-    if errors and not errors[0].absolute_path:
-        error = errors[0]
-        if error.instance is not targets:
-            # A name the propertyNames rule refused: the error's instance is the name itself.
-            raise ContractValidationError(
-                f"control targets name {error.instance!r}: {error.message}", key=str(error.instance)
-            )
-        raise _describe(error, "control targets")
-    # Each value goes through livingproof-robot's validate_targets, which refuses NaN, infinity
-    # and an int too large for a float (10**400) without printing its digits, one name at a
-    # time so the key is the actuator name whatever robot's own key looks like.
-    for name, value in sorted(targets.items(), key=lambda item: str(item[0])):
-        try:
-            _robot_validate_targets({name: value})
-        except RobotSchemaError as error:
-            raise ContractValidationError(str(error), key=str(name)) from None
+    _raise_for_names(errors, targets)
     if errors:
         raise _describe(errors[0], "control targets")
     unknown = sorted(set(targets) - set(actuators))
@@ -136,6 +134,20 @@ def validate_targets(targets: Any, robot_model: Mapping[str, Any]) -> None:
             key=unknown[0],
             unknown=True,
         )
+
+
+def _raise_for_names(errors: Any, targets: Any) -> None:
+    """Raise for the first schema error about a name (or the whole document), if there is one."""
+    errors = sorted(errors, key=lambda error: [str(part) for part in error.absolute_path])
+    if not errors or errors[0].absolute_path:
+        return
+    error = errors[0]
+    if error.instance is not targets and not isinstance(error.instance, Mapping):
+        # A name the propertyNames rule refused: the error's instance is the name itself.
+        raise ContractValidationError(
+            f"control targets name {error.instance!r}: {error.message}", key=str(error.instance)
+        )
+    raise _describe(error, "control targets")
 
 
 def _check_actuators(robot_model: Any) -> None:
