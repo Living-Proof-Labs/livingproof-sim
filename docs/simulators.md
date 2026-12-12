@@ -88,8 +88,9 @@ be a `str` (only `FakeSimulator` turns an `os.PathLike` into a string before it 
 
 ### Migrating to the schema-validated contract
 
-The release that adds the schemas is a major release. A caller or simulator that worked before
-may now be refused:
+The schemas arrived in livingproof-sim 2.0.0, a major release, and 3.0.0 checks `robot_model`
+against livingproof-robot's robot model schema. A caller or simulator that worked with 1.x may
+now be refused:
 
 | Before | Now refused | Update to |
 | --- | --- | --- |
@@ -97,8 +98,8 @@ may now be refused:
 | A string world, for example `{"world": "hallway"}` | `setup config 'world': ...` | `{"id": "hallway", "version": "1"}`, `{"spec": <parsed document>, "sha256": <hex digest>}`, or `None`. |
 | Any key the schemas do not declare, for example `backend` in the setup config or `trial` in the trial | `... has unknown key 'backend'` | Drop the key, or use the declared name (the trial's name is `name`). |
 | A `media_dir` or `robot_model` of the wrong type passed to `FakeSimulator` | `ContractValidationError` with `key` set, instead of `TypeError` | Pass a path (`str` or `os.PathLike`) and a mapping. |
-| `robot_model: None` | `setup config 'robot_model': None is not of type 'object'` | Leave `robot_model` out when there is no model; it is optional but never `null`. |
-| A partial `robot_model`, for example only `actuators` and `control_dt_s` (livingproof-sim 2.1) | `setup config is missing required key 'robot_model.format'.` | Pass the whole `RobotModel.to_config()`: livingproof-robot's model schema requires all eight keys and allows no others. |
+| `robot_model: None` (refused since 2.0.0) | `setup config 'robot_model': None is not of type 'object'` | Leave `robot_model` out when there is no model; it is optional but never `null`. |
+| A partial `robot_model`, for example only `actuators` and `control_dt_s` (accepted by 2.0.0, refused from 3.0.0) | `setup config is missing required key 'robot_model.format'.` | Pass the whole `RobotModel.to_config()`: livingproof-robot's model schema requires all eight keys and allows no others. |
 | A `pathlib.Path` `media_dir` passed to `validate_setup` | `setup config 'media_dir': ... is not of type 'string', 'null'` | Pass `str(path)`; `validate_setup` checks JSON data. |
 
 To check a config before you call a simulator, call `validate_setup`, `validate_trial` or
