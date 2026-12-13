@@ -10,20 +10,20 @@ from livingproof_sim.contract import (
     SimulationObservation,
     Simulator,
 )
+from livingproof_sim.end import (
+    END_REASON_PATTERN,
+    EndRequest,
+    EndTrial,
+    RunOutcome,
+    RunResult,
+    classify_run,
+)
 from livingproof_sim.registry import (
     SimInfo,
     SimResolutionError,
     available_sims,
     describe_sim,
     load_sim,
-)
-from livingproof_sim.stop import (
-    STOP_REASON_PATTERN,
-    RunOutcome,
-    RunResult,
-    StopRequest,
-    StopRequested,
-    classify_run,
 )
 from livingproof_sim.validation import (
     ContractValidationError,
@@ -40,9 +40,11 @@ except PackageNotFoundError:
     __version__ = "0.1.dev0"
 
 __all__ = [
-    "STOP_REASON_PATTERN",
+    "END_REASON_PATTERN",
     "ContractValidationError",
     "ControlledSimulator",
+    "EndRequest",
+    "EndTrial",
     "FakeSimulator",
     "RobotController",
     "RunOutcome",
@@ -51,8 +53,6 @@ __all__ = [
     "SimResolutionError",
     "SimulationObservation",
     "Simulator",
-    "StopRequest",
-    "StopRequested",
     "__version__",
     "available_sims",
     "classify_run",
