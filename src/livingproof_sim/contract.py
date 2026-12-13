@@ -9,6 +9,7 @@ from numbers import Real
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from livingproof_sim.end import EndTrial
 from livingproof_sim.validation import (
     ContractValidationError,
     validate_setup,
@@ -84,10 +85,11 @@ class ControlledSimulator(Simulator, Protocol):
         period; an empty mapping keeps the previous targets. Raises ``RuntimeError`` before
         ``setup`` or after ``stop``.
 
-        Only the evaluator may end the trial early. When ``robot.control`` raises
-        ``StopRequested`` (the runner carrying the evaluator's stop), the simulator lets it
-        propagate unchanged and makes no further ``control`` calls. The simulator never
-        raises ``StopRequested`` and never ends the loop early on its own.
+        Only the runner may end the trial early. When ``robot.control`` raises ``EndTrial``,
+        the simulator makes no further ``control`` calls, finishes its media and returns the
+        observations recorded so far: step 0 up to the one that ending call received, with
+        ``media`` on the last one as for a full trial. The simulator never raises ``EndTrial``
+        and never ends the loop early on its own.
         """
 
 
@@ -188,7 +190,11 @@ class FakeSimulator:
                     "command": dict(command),
                 }
             )
-            returned = robot.control(copy.deepcopy(sensors), dict(command)) or {}
+            try:
+                returned = robot.control(copy.deepcopy(sensors), dict(command)) or {}
+            except EndTrial:
+                # The runner ended the trial: keep the recording up to the observation it saw.
+                return observations
             if not isinstance(returned, Mapping):
                 raise TypeError("robot.control() must return a mapping of actuator targets.")
             for name, value in returned.items():

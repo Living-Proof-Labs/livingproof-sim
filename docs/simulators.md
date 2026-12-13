@@ -201,56 +201,54 @@ A simulator that wrote trial media also adds `media` to the last observation (se
 
 The keys carry no scenario, route or grading terms.
 
-## Stopping a trial early
+## Ending a trial early
 
-Decision ([livingproof-sim#25](https://github.com/Living-Proof-Labs/livingproof-sim/issues/25)):
-stopping a trial early is the evaluator's job, not the simulator's. The evaluator detects a
-robot mission failure, for example a fall, against the scenario spec and requests a stop; the
-runner (the verifier) honours it, and the run stops fully without going on to other checks. The
-simulator never decides to end the trial on its own. A loop that ends early or runs long without
-an evaluator stop says nothing about the robot, so it stays an execution error.
+Decision ([livingproof-verifier#73](https://github.com/Living-Proof-Labs/livingproof-verifier/issues/73)):
+only the runner ends a closed-loop trial early, when the robot crosses a boundary of the world
+or the trial's outcome is settled. Ending early never discards the recording: the simulator
+returns the observations up to the end and finishes its media. The time limit, the planned
+`steps`, stays as the backstop. The simulator never ends a trial on its own. This replaces the
+earlier evaluator stop (`StopRequest`, `StopRequested` and the `mission-failure` outcome), which
+discarded the recording and is removed.
 
 ### Contract shape
 
 | Name | Meaning |
 | --- | --- |
-| `StopRequest(reason, tick, detail="")` | The evaluator's stop. `reason` is a code or slug that references the violated scenario spec, matching `STOP_REASON_PATTERN` (`[a-z][a-z0-9-]*` slugs joined by `.`), for example `hallway.stays-upright`. `tick` is the 1-based control period during which the stop was requested; that `control` call counts and none follows it. |
-| `StopRequested(request)` | The exception the runner raises from `robot.control()` to carry a `StopRequest` into the simulator's loop. |
-| `RunOutcome` | `completed`, `mission-failure` or `execution-error`. |
-| `RunResult` | `outcome`, `planned_steps`, `control_calls`, `stop` and `error`. `stops_run` is true for every outcome but `completed`. `to_record()` returns plain data to record with the run. |
-| `classify_run(planned_steps=, control_calls=, requested=None, raised=None)` | Classifies the end of a trial from the planned steps, the `control` calls the runner saw (a call that raised counts), the stop the evaluator requested and what `run_with_robot` raised. |
+| `EndRequest(reason, tick, detail="")` | The runner's end. `reason` is a slug, or slugs joined by `.`, matching `END_REASON_PATTERN`, such as `mission-done` or `left-world`. The runner owns the vocabulary. `tick` is the 1-based control period during which the runner ended the trial; that `control` call counts and none follows it. |
+| `EndTrial(request)` | The exception the runner raises from `robot.control()` to end the trial. |
+| `RunOutcome` | `completed`, `ended-early` or `execution-error`. |
+| `RunResult` | `outcome`, `planned_steps`, `control_calls`, `end` and `error`. `to_record()` returns plain data to record with the run. |
+| `classify_run(planned_steps=, control_calls=, ended=None, raised=None, observations=None)` | Classifies the end of a trial from the planned steps, the `control` calls the runner saw (a call that raised counts), the first end the runner raised, what `run_with_robot` raised and how many observations it returned. |
 
-How a runner uses it:
+How it works, on both sides of the interface:
 
-1. It wraps the robot it hands to `run_with_robot`. It counts every `control` call. Before each
-   call it lets the evaluator check the sensors; when the evaluator requests a stop, the wrapper
-   keeps that `StopRequest` and raises `StopRequested(request)` instead of calling the robot.
-   The first stop is final: once a stop is latched the wrapper neither asks the evaluator nor
-   calls the robot again, and any later `control` call is counted and answered by raising
-   `StopRequested` with the first request again. A stop on the same tick as a robot error wins,
-   because the evaluator is checked before the robot.
-2. A `ControlledSimulator` lets `StopRequested` propagate out of `run_with_robot` unchanged and
-   makes no further `control` calls. It never raises `StopRequested` itself.
-3. The runner calls `stop()` on the simulator, then `classify_run` with the call count and the
-   first stop as `requested`, and records `RunResult.to_record()` with the run. A simulator that
-   catches the stop and keeps calling `control`, then returns or re-raises, is an
-   `execution-error` ("did not stop fully") that records the first stop's tick.
+1. **Runner.** It wraps the robot it hands to `run_with_robot` and counts every `control` call.
+   When it decides the trial is over, it keeps an `EndRequest` and raises `EndTrial(request)`
+   instead of calling the robot. The first end is final: any later `control` call is counted
+   and answered by raising `EndTrial` with the first request again.
+2. **Simulator.** A `ControlledSimulator` catches `EndTrial`, makes no further `control` calls,
+   finishes its media and returns the observations recorded so far: step 0 up to the
+   observation the ending call received as `sensors`, so `tick` observations in all. A real
+   simulator that writes trial media (sim-mujoco, for example) lists it as `media` on the last
+   one, as for a full trial; `FakeSimulator` writes its media file but adds no `media`
+   entries. It never raises `EndTrial` itself.
+3. **Runner.** It calls `stop()` on the simulator, then `classify_run` with the call count, the
+   first end as `ended` and the number of returned observations, and records the result.
 
 ### Outcomes
 
-| Evaluator stop | What happened | Outcome |
+| Runner end | What happened | Outcome |
 | --- | --- | --- |
-| none | `run_with_robot` returned after exactly `planned_steps` calls | `completed` |
-| none | fewer or more calls than `planned_steps` | `execution-error` |
-| none | `run_with_robot` raised anything, including a `StopRequested` the evaluator did not request | `execution-error` |
-| requested on tick `n`, `n <= planned_steps` | `run_with_robot` raised that same `StopRequested` after exactly `n` calls | `mission-failure`, with the stop recorded |
-| requested on tick `n` | more or fewer than `n` calls (the run did not stop fully there) | `execution-error` |
-| requested on tick `n` | `run_with_robot` returned (the simulator swallowed the stop) or raised something other than that stop | `execution-error` |
-| requested on tick `n`, `n > planned_steps` | any | `execution-error` |
+| none | `run_with_robot` returned after exactly `planned_steps` calls (and, when counted, `planned_steps + 1` observations) | `completed` |
+| none | fewer or more calls, or another observation count | `execution-error` |
+| none | `run_with_robot` raised anything, including an `EndTrial` | `execution-error` |
+| ended on tick `n`, `n <= planned_steps` | `run_with_robot` returned after exactly `n` calls (and, when counted, `n` observations) | `ended-early`, with the end recorded |
+| ended on tick `n` | `run_with_robot` raised, including letting `EndTrial` propagate | `execution-error` |
+| ended on tick `n` | more or fewer than `n` calls, or another observation count | `execution-error` |
+| ended on tick `n`, `n > planned_steps` | any | `execution-error` |
 
-An infrastructure failure is always an execution error, and an execution error carries an
-`error` message rather than a stop. The matching verifier change is a separate issue in
-livingproof-verifier.
+An infrastructure failure is always an execution error, and it carries an `error` message.
 
 ## The mock simulator
 
@@ -283,5 +281,5 @@ else `0.02`. `setup` validates the config first, so a `robot_model` that is not 
 `ContractValidationError` with `key` `"robot_model"`; it then raises `ValueError` if
 `control_dt_s` is not a positive number; `run_with_robot` raises `TypeError` for a robot
 without `model` and `control` or for non-numeric targets. It always runs every planned period
-unless `control` raises; a `StopRequested` from `control` propagates unchanged, the stopped call
-is the last entry in `control_calls`, and no observation is returned.
+unless `control` raises. When `control` raises `EndTrial`, the ending call is the last entry in
+`control_calls` and `run_with_robot` returns the observations up to the one that call received.
