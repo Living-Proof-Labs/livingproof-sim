@@ -229,8 +229,10 @@ How it works, on both sides of the interface:
    and answered by raising `EndTrial` with the first request again.
 2. **Simulator.** A `ControlledSimulator` catches `EndTrial`, makes no further `control` calls,
    finishes its media and returns the observations recorded so far: step 0 up to the
-   observation the ending call received as `sensors`, so `tick` observations in all, with
-   `media` on the last one as for a full trial. It never raises `EndTrial` itself.
+   observation the ending call received as `sensors`, so `tick` observations in all. A real
+   simulator that writes trial media (sim-mujoco, for example) lists it as `media` on the last
+   one, as for a full trial; `FakeSimulator` writes its media file but adds no `media`
+   entries. It never raises `EndTrial` itself.
 3. **Runner.** It calls `stop()` on the simulator, then `classify_run` with the call count, the
    first end as `ended` and the number of returned observations, and records the result.
 
