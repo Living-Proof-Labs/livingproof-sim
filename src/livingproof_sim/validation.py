@@ -67,9 +67,12 @@ def load_schema(name: str) -> dict[str, Any]:
 def validate_setup(config: Any) -> None:
     """Check a setup config against the setup schema.
 
-    Raises :class:`ContractValidationError` (a ``ValueError``) naming the bad key.
+    Raises :class:`ContractValidationError` (a ``ValueError``) naming the bad key. A ``start``
+    place also has to fit the ``world``: with no world, or with a parsed world document that
+    has no pose place of that name, the error's ``key`` is ``start``.
     """
     _validate(config, SETUP_SCHEMA_FILE, "setup config")
+    _check_start(config)
 
 
 def validate_trial(trial: Any) -> None:
@@ -185,6 +188,34 @@ def _validator(schema_name: str) -> Any:
     # livingproof-robot's registry resolves the robot_model $ref offline, from the robot model
     # schema packaged with livingproof-robot, so the model is defined once, there.
     return _Validator(load_schema(schema_name), registry=schema_registry())
+
+
+def _check_start(config: Any) -> None:
+    """Refuse a ``start`` the world cannot supply, once the schema has checked its type.
+
+    A world named only by id and version is not resolved here: the simulator that builds it
+    checks the place when it sets the world up.
+    """
+    if not isinstance(config, Mapping) or "start" not in config:
+        return
+    start = config["start"]
+    world = config.get("world")
+    if world is None:
+        raise ContractValidationError(
+            f"setup config 'start' names place {start!r} but there is no world.", key="start"
+        )
+    spec = world.get("spec") if isinstance(world, Mapping) else None
+    if not isinstance(spec, Mapping):
+        return
+    places = spec.get("places")
+    places = places if isinstance(places, (list, tuple)) else ()
+    if not any(
+        isinstance(place, Mapping) and place.get("name") == start and place.get("type") == "pose"
+        for place in places
+    ):
+        raise ContractValidationError(
+            f"setup config 'start' {start!r} is not a pose place in the world.", key="start"
+        )
 
 
 def _validate(document: Any, schema_name: str, what: str) -> None:

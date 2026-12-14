@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-sim/blob/main/src/livingproof_sim/schemas/setup.schema.json",
   "title": "livingproof-sim setup config",
-  "description": "The mapping a runner passes to Simulator.setup(config). trial, world and robot are required (world and robot may be null); robot_model and media_dir are optional. Unknown keys are rejected.",
+  "description": "The mapping a runner passes to Simulator.setup(config). trial, world and robot are required (world and robot may be null); robot_model, media_dir and start are optional. Unknown keys are rejected.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -49,6 +49,11 @@
     "robot_model": {
       "description": "Optional. The model the simulator should spawn: RobotModel.to_config() in livingproof-robot, checked against livingproof-robot's robot model schema (resolved offline from the installed package).",
       "$ref": "https://github.com/Living-Proof-Labs/livingproof-robot/schema/robot-model.schema.json"
+    },
+    "start": {
+      "description": "Optional. The name of a pose place in the world where the simulator starts the robot's base, for example the scenario's start place. Needs a world; when the world is a parsed document its places must hold a pose place of that name. When absent the simulator chooses where to start.",
+      "type": "string",
+      "minLength": 1
     },
     "media_dir": {
       "description": "Path of an existing directory the simulator may write trial media into. When absent or null the simulator writes no media.",
