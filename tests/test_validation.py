@@ -351,3 +351,69 @@ def test_the_mock_refuses_a_partial_robot_model():
     with pytest.raises(ContractValidationError, match="robot_model.format"):
         fake.setup({**BASE, "robot_model": {"actuators": ["hip"], "control_dt_s": 0.02}})
     assert fake.setup_configs == []
+
+
+# The start place (#start): the pose place a runner asks the simulator to start the robot at.
+HALLWAY_DOCUMENT = {
+    "id": "hallway-open",
+    "places": [
+        {"name": "spawn-entrance", "type": "pose", "position": [-2.5, 0.0, 0.0], "yaw_deg": 0.0},
+        {
+            "name": "exit",
+            "type": "segment",
+            "points": [[3, -1, 0], [3, 1, 0]],
+            "reference": [3, 0, 0],
+        },
+    ],
+}
+WITH_DOCUMENT = {**BASE, "world": {"spec": HALLWAY_DOCUMENT, "sha256": DIGEST}}
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {**WITH_DOCUMENT, "start": "spawn-entrance"},
+        {**BASE, "world": {"id": "hallway-open", "version": "0.2.0"}, "start": "spawn-entrance"},
+        {**WITH_DOCUMENT, "robot": "g1", "robot_model": ROBOT_MODEL, "start": "spawn-entrance"},
+        WITH_DOCUMENT,
+    ],
+)
+def test_a_start_place_the_world_can_supply_is_valid_and_stays_optional(config):
+    validate_setup(config)
+    fake = FakeSimulator()
+    fake.setup(config)
+    assert fake.setup_configs == [config]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {**BASE, "start": "spawn-entrance"},
+        {**WITH_DOCUMENT, "start": "spawn-exit"},
+        {**WITH_DOCUMENT, "start": "exit"},
+        {
+            **WITH_DOCUMENT,
+            "world": {"spec": {"id": "hallway-open"}, "sha256": DIGEST},
+            "start": "a",
+        },
+        {**WITH_DOCUMENT, "start": ""},
+        {**WITH_DOCUMENT, "start": 7},
+        {**WITH_DOCUMENT, "start": None},
+    ],
+)
+def test_a_start_place_the_world_cannot_supply_is_refused_by_the_runner_and_the_simulator(config):
+    with pytest.raises(ContractValidationError) as raised:
+        validate_setup(config)
+    assert raised.value.key == "start"
+    fake = FakeSimulator()
+    with pytest.raises(ContractValidationError) as raised:
+        fake.setup(config)
+    assert raised.value.key == "start"
+    assert fake.setup_configs == []
+
+
+def test_start_is_a_setup_key_not_a_trial_key():
+    with pytest.raises(ContractValidationError) as raised:
+        validate_trial({"name": "walk", "start": "spawn-entrance"})
+    assert raised.value.key == "start"
+    assert raised.value.unknown is True

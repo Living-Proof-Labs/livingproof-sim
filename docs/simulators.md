@@ -141,6 +141,7 @@ no file.
 | `world` | Required. The world to set up: `{id, version}` (a named world), `{spec, sha256}` with optional `id` and `version` (the parsed world document and the SHA-256 of the bytes the runner read), or `null` for none. |
 | `robot` | Required. The robot's name, or `null` for an open-loop run without a robot. |
 | `robot_model` | Optional. The model the simulator should spawn, a mapping with the keys below. |
+| `start` | Optional. The name of a pose place in the world where the simulator starts the robot's base, for example the scenario's start place. See [Start place](#start-place). |
 | `media_dir` | Optional. Path of an existing directory the simulator may write trial media into, for example a screencast of the trial. See [Trial media](#trial-media). |
 
 ### Trial
@@ -161,10 +162,26 @@ is allowed. A simulator reads it as plain data. When the setup config has no `ro
 | `path` | Path to the model file on this machine. |
 | `sha256` | SHA-256 of that file. |
 | `base_body` | Name of the robot's base body in the model. |
-| `keyframe` | Optional name of a keyframe in the model. The simulator starts the robot from that keyframe's joint pose with the base at the world's start place. |
+| `keyframe` | Optional name of a keyframe in the model. The simulator starts the robot from that keyframe's joint pose with the base at the `start` place of the setup config. |
 | `actuators` | Actuator names, in the order the controller writes them. |
 | `sensors` | Names of model sensors to return each control period. |
 | `control_dt_s` | Control period in seconds; the run loop calls `control` once per period. |
+
+### Start place
+
+`start` is how a runner says where the robot begins. It is the name of a place of `type`
+`"pose"` in the world (`position` plus `yaw_deg`), for example the `places.start` of the
+scenario being run. A simulator that supports it puts the robot's base at that pose before the
+run and keeps the model's own joint pose (its `keyframe`). When `start` is absent the simulator
+chooses where the robot begins, as before, so existing runners are unaffected.
+
+The setup config is refused with `ContractValidationError` and `key` `"start"` when `start` is
+not a non-empty string, when there is no `world`, or when the world is a parsed document (`{spec,
+sha256}`) whose `places` hold no pose place of that name. A world named only by `{id, version}`
+cannot be read by `validate_setup`, so the simulator that builds it makes the same check. The
+setup config is where it goes, not the trial, because the place is resolved against the `world` in
+the same config and a refusal comes before any run. `FakeSimulator` validates it and records it in
+`setup_configs`; it has no physics, so its base pose stays at the origin.
 
 ### Trial media
 
