@@ -41,14 +41,6 @@
         "ghcr.io/living-proof-labs/livingproof"
       ],
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
-    },
-    {
-      "description": "Preserve manual review from Renovate onboarding.",
-      "matchPackageNames": [
-        "*"
-      ],
-      "automerge": false,
-      "platformAutomerge": false
     }
   ]
 }
