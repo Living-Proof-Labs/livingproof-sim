@@ -12,15 +12,5 @@
     "pip-compile",
     "custom.regex",
     "pep621"
-  ],
-  "packageRules": [
-    {
-      "description": "Preserve manual review from Renovate onboarding.",
-      "matchPackageNames": [
-        "*"
-      ],
-      "automerge": false,
-      "platformAutomerge": false
-    }
   ]
 }
