@@ -63,7 +63,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.3
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.12
   package-candidate:
     needs: release-candidate
     # Main already packages the exact tag in Release; do not build a second archive there.
@@ -93,7 +93,7 @@ jobs:
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Build candidate wheel, source archive, and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@5aa1bb9fed6832865728f2cb8bdd2824d6df99c9 # v1.3.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@946a45b414397b924e951437ca429f0a992a8acf # v1.3.2
         with:
           version: ${{ needs.release-candidate.outputs.pep440-version }}
           out-dir: dist
@@ -110,12 +110,12 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@2b3373afe2d99397305f2a06b415bab43f029488 # v17.0.3
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@e6e9828f367b44a14d95d9250f7fd4e8e145e204 # v17.0.15
     permissions:
       contents: read
       actions: read
     with:
-      image-ref: ghcr.io/living-proof-labs/livingproof:17.0.3@sha256:42324f6356953e41fea375d0068e1b9286bf8bca35cc8ff9ebff473327fa083e
+      image-ref: ghcr.io/living-proof-labs/livingproof:17.0.15@sha256:4b5949e7a7eb0ace647796eceda8d65dc02d8904ae35735c16c785d55bd288bc
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
       summary-label: Sim candidate
       artifact-prefix: sim-candidate
@@ -127,7 +127,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.3
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.12
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: verify, release-candidate, package-candidate
