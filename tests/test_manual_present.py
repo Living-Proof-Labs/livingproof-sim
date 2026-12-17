@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github/workflows"
 
 
 def test_repository_manual_is_present() -> None:
@@ -32,3 +34,16 @@ def test_simulator_page_documents_discovery() -> None:
         assert phrase in page, f"docs/simulators.md does not mention {phrase}"
     nav = (ROOT / "tools/manual/mkdocs.yml").read_text()
     assert "docs/simulators.md" in nav
+
+
+def test_pages_deploys_use_shared_action_and_attempt_scoped_artifacts() -> None:
+    expected_name = "github-pages-${{ github.run_attempt }}"
+    shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    for workflow_name in ("manual.yml", "manual-previews.yml", "release.yml"):
+        text = (WORKFLOWS / workflow_name).read_text()
+        assert not re.search(r"uses:\s+actions/deploy-pages@", text), workflow_name
+        assert not re.search(r"uses:\s+actions/upload-pages-artifact@", text), workflow_name
+        assert f"artifact-name: {expected_name}" in text, workflow_name
+        if workflow_name in ("manual-previews.yml", "release.yml"):
+            assert shared_deploy in text, workflow_name
+            assert f"artifact_name: {expected_name}" in text, workflow_name
