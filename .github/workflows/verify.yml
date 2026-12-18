@@ -110,12 +110,12 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@9d44f2922ac40ba38448844f27695a856ff89b49 # v17.2.4
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@d287d78d63def963a1730733ab11e36578b9f92e # v17.3.3
     permissions:
       contents: read
       actions: read
     with:
-      image-ref: ghcr.io/living-proof-labs/livingproof:17.2.4@sha256:2249028fefc710b431001415b03fb25d98bdd8ff4a4f0018894f0db2b968e643
+      image-ref: ghcr.io/living-proof-labs/livingproof:17.3.3@sha256:cae9d26bf9205b892cfc9aaad76d93997c9c0a1ad163c6a9ebe2e66e010a28ad
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
       summary-label: Sim candidate
       artifact-prefix: sim-candidate
