@@ -63,7 +63,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.22
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.23
   package-candidate:
     needs: release-candidate
     # Main already packages the exact tag in Release; do not build a second archive there.
@@ -110,7 +110,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@a9fadde8222024766ec04db759e3191d74ebb67c # v17.8.6
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@36888d7d7784b2dd1a67af4a044bf5fbe5da32e4 # v17.8.7
     permissions:
       contents: read
       actions: read
@@ -127,7 +127,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.22
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.23
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: verify, release-candidate, package-candidate
